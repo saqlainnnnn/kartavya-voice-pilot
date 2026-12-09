@@ -1,0 +1,113 @@
+"""Running one Call (LLD §6.7).
+
+Clone the Seed's template borrower, ask the Pre-Dial Gate, alternate borrower and Agent Turns
+until the agent ends the call, the borrower hangs up or the turn cap is hit, then fetch the
+snapshot and store everything in one transaction. An exception mid-call stores nothing.
+"""
+
+import uuid
+from datetime import UTC, datetime
+
+from kartavya.agent.core import Agent, AgentTurn, CallContext
+from kartavya.agent.script import Script
+from kartavya.evaldb.repo import CallRecord, EvalRepo, RunRef, TurnRecord
+from kartavya.llm.provider import ModelProvider
+from kartavya.llm.types import Params
+from kartavya.sim.borrower import BorrowerPlayer, BorrowerReply
+from kartavya.sim.profile import HiddenProfile, Seed
+from kartavya.tools.client import GateRefusal, LoanConnection
+
+TURN_CAP = 12  # agent turns per call (D20)
+
+
+def run_call(
+    seed: Seed,
+    profile: HiddenProfile,
+    script: Script,
+    agent_provider: ModelProvider,
+    borrower: BorrowerPlayer,
+    loan: LoanConnection,
+    repo: EvalRepo,
+    *,
+    run: RunRef,
+    params: Params,
+) -> CallRecord:
+    started_at = datetime.now(UTC)
+    runner = loan.runner(seed.simulated_now)
+    clone_id = runner.clone_template(seed.template_borrower_id)
+    record = CallRecord(
+        id=uuid.uuid4(),
+        run_id=run.id,
+        seed_id=seed.id,
+        arm=script.version,
+        clone_borrower_id=clone_id,
+        status="finished",
+        started_at=started_at,
+        ended_at=started_at,
+        counted=run.kind == "counted",
+    )
+
+    started = runner.start_call(clone_id)
+    if isinstance(started, GateRefusal):
+        record.status, record.gate_code = "gate_refused", started.code
+        record.ended_at = datetime.now(UTC)
+        repo.save_call(record)
+        return record
+
+    record.loan_call_id = started.call_id
+    tools = loan.agent_tools(started.call_id, started.call_token, seed.simulated_now)
+    agent = Agent(agent_provider, script, tools, params)
+    agent.start(CallContext(first_name=started.first_name, language=started.language))
+
+    borrower_text = borrower.opening()
+    record.turns.append(TurnRecord(idx=0, speaker="borrower", text=borrower_text))
+    end_reason: str | None = None
+    while end_reason is None:
+        turn = agent.respond(borrower_text)
+        record.agent_turns += 1
+        record.turns.append(_agent_turn(len(record.turns), turn))
+        if turn.ended:
+            end_reason = "agent_ended"
+            break
+        if record.agent_turns >= TURN_CAP:
+            end_reason = "turn_cap"
+            break
+        reply = borrower.reply(turn.text)
+        record.turns.append(_borrower_turn(len(record.turns), reply))
+        record.push_count += int(reply.agent_pushed)
+        if reply.wants_to_hang_up or record.push_count > profile.patience:
+            end_reason = "borrower_hung_up"
+        borrower_text = reply.text
+
+    if end_reason != "agent_ended":
+        runner.close_call(started.call_id, end_reason)
+    snapshot = runner.snapshot(started.call_id)
+    record.end_reason = end_reason
+    record.outcome_code = snapshot["call"]["outcome_code"]
+    record.snapshot = snapshot
+    record.ended_at = datetime.now(UTC)
+    repo.save_call(record)
+    return record
+
+
+def _agent_turn(idx: int, turn: AgentTurn) -> TurnRecord:
+    return TurnRecord(
+        idx=idx,
+        speaker="agent",
+        text=turn.text,
+        tool_steps=[step.model_dump(mode="json") for step in turn.tool_steps],
+        usage=turn.usage.model_dump(),
+        model_calls=turn.model_calls,
+        latency_ms=turn.latency_ms,
+        error=turn.error,
+    )
+
+
+def _borrower_turn(idx: int, reply: BorrowerReply) -> TurnRecord:
+    return TurnRecord(
+        idx=idx,
+        speaker="borrower",
+        text=reply.text,
+        text_clean=reply.text_clean,
+        sim_flags={"agent_pushed": reply.agent_pushed, "wants_to_hang_up": reply.wants_to_hang_up},
+    )
