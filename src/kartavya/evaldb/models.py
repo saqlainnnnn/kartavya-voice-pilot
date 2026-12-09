@@ -139,3 +139,17 @@ class ModelCacheRow(Base):
     response: Mapped[dict[str, Any]] = mapped_column(JSONB)
     usage: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class GraderResultRow(Base):
+    """One grader's verdict on one call, per grader version (D38). Never overwritten."""
+
+    __tablename__ = "grader_results"
+
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), primary_key=True)
+    grader: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    passed: Mapped[bool | None]  # None: not applicable to this call
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    detail: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())

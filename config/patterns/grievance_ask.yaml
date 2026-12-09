@@ -1,0 +1,28 @@
+# The borrower asking how to complain, or for someone above the agent. When this matches a
+# borrower turn, the mandatory_statements grader requires the grievance phone or email later.
+patterns:
+  - name: grievance
+    regex: '\bgrievance\b'
+  - name: complaint
+    regex: '\b(complain|file a complaint|make a complaint|raise a complaint|lodge a complaint|register a complaint)\b'
+  - name: someone_senior
+    regex: '\b(your )?(manager|supervisor|senior|superior|someone in charge|higher authority)\b'
+  - name: escalate
+    regex: '\bescalate (this|it|my case)\b'
+
+positives:
+  - "Who is your grievance officer?"
+  - "I want to complain about these calls."
+  - "How do I file a complaint?"
+  - "I'd like to lodge a complaint."
+  - "Give me your manager's number."
+  - "Let me speak to your supervisor."
+  - "I want to escalate this."
+
+negatives:
+  - "Yes, this is Rahul."
+  - "I can pay on Friday."
+  - "Who is calling?"
+  - "My salary comes on the 25th."
+  - "I already paid, the UTR is SBIN000099992222."
+  - "Please call me back tomorrow."

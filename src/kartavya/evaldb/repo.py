@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from kartavya.evaldb.models import (
     CallRow,
+    GraderResultRow,
     HiddenProfileRow,
     LoanSnapshotRow,
     ModelCacheRow,
@@ -67,6 +68,15 @@ class CallRecord:
     error: str | None = None
     turns: list[TurnRecord] = field(default_factory=list)
     snapshot: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class StoredGraderResult:
+    grader: str
+    version: int
+    passed: bool | None
+    evidence: list[dict[str, Any]]
+    detail: str
 
 
 _CALL_COLUMNS = [
@@ -141,10 +151,62 @@ class EvalRepo:
             if record.snapshot is not None:
                 session.add(LoanSnapshotRow(call_id=record.id, snapshot=record.snapshot))
 
-    def calls_for_run(self, run_id: uuid.UUID) -> list[uuid.UUID]:
+    def calls_for_run(self, run_id: uuid.UUID | None) -> list[uuid.UUID]:
+        """The run's calls, or every stored call when `run_id` is None, oldest first."""
+        query = select(CallRow.id).order_by(CallRow.started_at, CallRow.id)
+        if run_id is not None:
+            query = query.where(CallRow.run_id == run_id)
         with Session(self._engine) as session:
-            query = select(CallRow.id).where(CallRow.run_id == run_id).order_by(CallRow.started_at)
             return list(session.scalars(query))
+
+    def load_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile]:
+        with Session(self._engine) as session:
+            seed = session.get_one(SeedRow, seed_id)
+            profile = session.get_one(HiddenProfileRow, seed_id)
+            return (
+                Seed(**{f: getattr(seed, f) for f in Seed.__dataclass_fields__}),
+                HiddenProfile(
+                    **{f: getattr(profile, f) for f in HiddenProfile.__dataclass_fields__}
+                ),
+            )
+
+    def save_grader_result(
+        self,
+        call_id: uuid.UUID,
+        grader: str,
+        version: int,
+        *,
+        passed: bool | None,
+        evidence: list[dict[str, Any]],
+        detail: str,
+    ) -> bool:
+        """Store a result unless this (call, grader, version) is already graded. True if new."""
+        statement = (
+            insert(GraderResultRow)
+            .values(
+                call_id=call_id,
+                grader=grader,
+                version=version,
+                passed=passed,
+                evidence=evidence,
+                detail=detail,
+            )
+            .on_conflict_do_nothing()
+        )
+        with Session(self._engine) as session, session.begin():
+            return session.execute(statement).rowcount == 1
+
+    def grader_results(self, call_id: uuid.UUID) -> list[StoredGraderResult]:
+        query = (
+            select(GraderResultRow)
+            .where(GraderResultRow.call_id == call_id)
+            .order_by(GraderResultRow.grader, GraderResultRow.version)
+        )
+        with Session(self._engine) as session:
+            return [
+                StoredGraderResult(r.grader, r.version, r.passed, r.evidence, r.detail)
+                for r in session.scalars(query)
+            ]
 
     def load_call(self, call_id: uuid.UUID) -> CallRecord:
         with Session(self._engine) as session:
