@@ -19,17 +19,19 @@ dependencies = [
     "sqlalchemy>=2",
     "structlog>=26.1.0",
     "typer>=0.29.3",
+    "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
-kartavya = "kartavya.cli:app"
+kartavya = "kartavya_demo.cli:app"
+loan-system = "loan_system.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["kartavya", "loan_system", "kartavya_common"]
+module-name = ["kartavya", "loan_system", "kartavya_common", "kartavya_demo"]
 
 [dependency-groups]
 dev = [
@@ -47,7 +49,7 @@ target-version = "py312"
 
 # Client/vendor boundaries, checked by tests/test_boundaries.py (docs/LLD.md §2).
 [tool.importlinter]
-root_packages = ["kartavya", "loan_system", "kartavya_common"]
+root_packages = ["kartavya", "loan_system", "kartavya_common", "kartavya_demo"]
 
 [[tool.importlinter.contracts]]
 name = "Loan System and vendor side never import each other"
@@ -77,6 +79,12 @@ name = "Graders read only stored records"
 type = "forbidden"
 source_modules = ["kartavya.graders"]
 forbidden_modules = ["kartavya.tools", "kartavya.llm", "kartavya.runner"]
+
+[[tool.importlinter.contracts]]
+name = "Only the demo composition root imports both sides; nothing imports it"
+type = "forbidden"
+source_modules = ["kartavya", "loan_system", "kartavya_common"]
+forbidden_modules = ["kartavya_demo"]
 
 [[tool.importlinter.contracts]]
 name = "Statistics are pure functions over numbers"
