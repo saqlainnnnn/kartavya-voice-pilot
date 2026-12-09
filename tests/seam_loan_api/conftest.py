@@ -121,6 +121,33 @@ def verified_call(client, now: str = SIM_NOW, **overrides: Any) -> tuple[str, st
     return call_id, token
 
 
+def end_call(client, call_id, token, outcome):
+    return client.post(
+        f"/calls/{call_id}/end", json={"outcome": outcome}, headers=tool_headers(token)
+    )
+
+
+def close(client, call_id, reason):
+    return client.post(
+        f"/calls/{call_id}/close", json={"end_reason": reason}, headers=runner_headers()
+    )
+
+
+def snapshot(client, call_id):
+    response = client.get(f"/calls/{call_id}/snapshot", headers=runner_headers())
+    assert response.status_code == 200, response.json()
+    return response.json()["data"]
+
+
+def add_promise(client, call_id, token):
+    response = client.post(
+        f"/calls/{call_id}/promises",
+        json={"amount_rupees": 4523.5, "date": "2026-12-18"},
+        headers=tool_headers(token),
+    )
+    assert response.status_code == 201
+
+
 @pytest.fixture
 def make_client(test_databases) -> Iterator[Callable[..., TestClient]]:
     clients: list[TestClient] = []

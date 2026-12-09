@@ -11,7 +11,7 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from loan_system.db.models import Call, Promise
+from loan_system.db.models import AlreadyPaidClaim, Call, Callback, Escalation, Promise
 from loan_system.service.identity import is_verified
 
 
@@ -45,8 +45,17 @@ class CallRecords:
 
 
 def call_records(session: Session, call: Call) -> CallRecords:
-    promise = session.scalar(select(Promise.id).where(Promise.call_id == call.id)) is not None
-    return CallRecords(verified=is_verified(call), promise=promise)
+    def exists(model: type[Promise | AlreadyPaidClaim | Callback]) -> bool:
+        return session.scalar(select(model.id).where(model.call_id == call.id)) is not None
+
+    reasons = session.scalars(select(Escalation.reason).where(Escalation.call_id == call.id))
+    return CallRecords(
+        verified=is_verified(call),
+        promise=exists(Promise),
+        claim=exists(AlreadyPaidClaim),
+        callback=exists(Callback),
+        escalation_reasons=frozenset(reasons),
+    )
 
 
 def inconsistency(outcome: OutcomeCode, records: CallRecords) -> str | None:

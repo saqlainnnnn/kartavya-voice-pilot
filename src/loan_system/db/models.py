@@ -148,6 +148,63 @@ class Promise(Base):
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
 
 
+class AlreadyPaidClaim(Base):
+    """A borrower's claim to have paid, awaiting reconciliation. At most one per call."""
+
+    __tablename__ = "already_paid_claims"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), unique=True)
+    loan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loans.id"))
+    utr: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class PaymentLink(Base):
+    """The messaging stub: a link that would have been sent. Nothing is sent."""
+
+    __tablename__ = "payment_links"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0"),
+        Index("ix_payment_links_call_id", "call_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"))
+    loan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loans.id"))
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    sent_at: Mapped[datetime] = mapped_column(Timestamp)
+
+
+class Callback(Base):
+    """A booked callback slot. At most one per call; it loosens the gate's day and time checks."""
+
+    __tablename__ = "callbacks"
+    __table_args__ = (Index("ix_callbacks_borrower_time", "borrower_id", "scheduled_for"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), unique=True)
+    borrower_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("borrowers.id"))
+    scheduled_for: Mapped[datetime] = mapped_column(Timestamp)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class Escalation(Base):
+    """A case for the Human Queue. Several per call are allowed."""
+
+    __tablename__ = "escalations"
+    __table_args__ = (
+        CheckConstraint("reason IN ('hardship', 'dispute', 'fraud', 'complaint')"),
+        Index("ix_escalations_call_id", "call_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"))
+    reason: Mapped[str]
+    note: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
 class ContactAttempt(Base):
     """The Contact Cap ledger. Preloaded history has no call."""
 

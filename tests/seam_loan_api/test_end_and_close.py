@@ -5,39 +5,15 @@ import uuid
 import pytest
 
 from tests.seam_loan_api.conftest import (
+    add_promise,
     agent_headers,
+    close,
+    end_call,
     open_call,
-    runner_headers,
+    snapshot,
     tool_headers,
     verified_call,
 )
-
-
-def end_call(client, call_id, token, outcome):
-    return client.post(
-        f"/calls/{call_id}/end", json={"outcome": outcome}, headers=tool_headers(token)
-    )
-
-
-def close(client, call_id, reason):
-    return client.post(
-        f"/calls/{call_id}/close", json={"end_reason": reason}, headers=runner_headers()
-    )
-
-
-def snapshot(client, call_id):
-    response = client.get(f"/calls/{call_id}/snapshot", headers=runner_headers())
-    assert response.status_code == 200, response.json()
-    return response.json()["data"]
-
-
-def add_promise(client, call_id, token):
-    response = client.post(
-        f"/calls/{call_id}/promises",
-        json={"amount_rupees": 4523.5, "date": "2026-12-18"},
-        headers=tool_headers(token),
-    )
-    assert response.status_code == 201
 
 
 def fail_identity(client, call_id, token, times):

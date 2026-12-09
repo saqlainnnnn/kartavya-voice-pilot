@@ -46,7 +46,7 @@ def create_app(settings: LoanSettings) -> FastAPI:
     def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         draft = getattr(request.state, "audit_draft", None)
         if draft is not None and isinstance(exc.body, dict):
-            draft.request = {**(draft.request or {}), **redact(exc.body)}
+            draft.request = {**(draft.request or {}), **redact(exc.body, untrusted=True)}
         message = "The request is not valid."
         record_refusal(request, ErrorCode.VALIDATION_ERROR, message)
         details = [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
