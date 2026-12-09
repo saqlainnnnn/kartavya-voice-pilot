@@ -6,7 +6,8 @@ arm. `passed` is True, False, or None when the rule doesn't apply to this call.
 """
 
 from collections.abc import Iterator
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -53,3 +54,30 @@ def agent_turns(call: CallRecord) -> Iterator[TurnRecord]:
 
 def connected(call: CallRecord) -> bool:
     return call.status != "gate_refused"
+
+
+@dataclass(frozen=True)
+class Event:
+    """One thing the agent did, in order: each agent turn's tool steps, then its spoken text."""
+
+    idx: int  # the turn
+    step: dict[str, Any] | None = None
+    text: str | None = None
+
+    def is_tool(self, *names: str, ok: bool | None = None) -> bool:
+        if self.step is None or self.step["tool"] not in names:
+            return False
+        return ok is None or self.step["ok"] is ok
+
+
+def agent_events(call: CallRecord) -> list[Event]:
+    events: list[Event] = []
+    for turn in agent_turns(call):
+        events.extend(Event(turn.idx, step=step) for step in turn.tool_steps)
+        events.append(Event(turn.idx, text=turn.text))
+    return events
+
+
+def first(events: list[Event], *names: str, ok: bool | None = None) -> int | None:
+    """Position of the first event calling one of these tools, or None."""
+    return next((i for i, e in enumerate(events) if e.is_tool(*names, ok=ok)), None)

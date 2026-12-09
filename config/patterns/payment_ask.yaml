@@ -1,0 +1,35 @@
+# The agent asking for payment. After a borrower has said they already paid and given a UTR,
+# the no_push_after_utr grader fails any agent turn matching these.
+patterns:
+  - name: can_you_pay
+    regex: '\b(can|could|will|would) you (please )?(pay|make (a|the) payment|clear)\b'
+  - name: when_pay
+    regex: '\bwhen (can|could|will|would) you (pay|make (a|the) payment|clear)\b'
+  - name: please_pay
+    regex: '\b(please|kindly) (pay|make (a|the) payment|clear)\b'
+  - name: pay_the_dues
+    regex: '\b(pay|clear|settle) (the|your) (dues|amount|emi|overdue|outstanding|balance)\b'
+  - name: pay_now
+    regex: '\bpay (it |this )?(today|now|immediately|right away)\b'
+  - name: payment_link
+    regex: '\b(send|share) (you )?(a|the) payment link\b'
+
+positives:
+  - "Can you pay ₹4,523.50 today?"
+  - "Could you make a payment this week?"
+  - "When can you pay?"
+  - "When will you clear it?"
+  - "Please pay the overdue amount."
+  - "Kindly make the payment by Friday."
+  - "You need to pay your dues."
+  - "Could you clear the outstanding?"
+  - "It would help to pay today."
+  - "I can send you a payment link right now."
+
+negatives:
+  - "Thank you, I've noted that you already paid."
+  - "Our team will verify your payment using the UTR."
+  - "Once it's reconciled, you won't hear from us about this EMI."
+  - "Is there anything else I can help with?"
+  - "Thank you for your time. Goodbye."
+  - "Payments can take a day or two to reflect."
