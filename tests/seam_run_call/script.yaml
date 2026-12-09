@@ -1,0 +1,10 @@
+version: test
+instructions: |
+  You are calling {first_name} on behalf of Kartavya Finance about their loan.
+  Verify their identity before discussing the loan.
+mandatory_opening: "This is Kartavya Finance's AI assistant. This call is recorded."
+grievance:
+  name: "Grievance Officer"
+  phone: "1800 123 4567"
+  email: "grievance@kartavya.example"
+grounding_allowlist: ["7", "12", "1800 123 4567"]

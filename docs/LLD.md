@@ -413,7 +413,7 @@ class ModelProvider(Protocol):
 
 ### 6.2 Tool clients (`kartavya/tools`)
 
-- `LoanApiClient(http: httpx.Client, base_url, key, call_token=None, simulated_now)`. Two factories: `runner_client(...)` (runner key; clone, start, close, snapshot, create template) and `agent_tools(...)` (agent key + call token; the 8 tools only).
+- `LoanConnection(http: httpx.Client, runner_key, agent_key)` holds the injected client (its `base_url` points at the Loan System). Two factories: `.runner(simulated_now) -> RunnerClient` (runner key; create template, clone, start, close, snapshot) and `.agent_tools(call_id, call_token, simulated_now) -> AgentTools` (agent key + call token; the 8 tools only). `RunnerClient.start_call` returns `StartedCall` or `GateRefusal`; any other unexpected answer raises `LoanApiError`.
 - `specs.py` holds the 8 `ToolSpec`s shown to the model; their JSON Schemas match the routes in §5.4.
 - `AgentTools.execute(tool_call) -> ToolStep`: unknown tool name or arguments that fail schema validation become `{ok: false, error: {code: "VALIDATION_ERROR"}}` **without** an HTTP request; everything else goes over HTTP. Every result, success or refusal, goes back to the model as a `tool` message containing the envelope JSON.
 - `ToolStep = {tool, arguments, ok, data | error, http_status, latency_ms}`.
@@ -475,9 +475,9 @@ Known strictness, by design: incidental digits ("2 minutes") are ungrounded unle
 |---|---|---|
 | `seeds` | `id text pk`, `template_borrower_id uuid`, `simulated_now timestamptz`, `persona`, `kind` (`normal`/`gate_test`), `expected_gate` (`allow`/`refuse`), `expected_gate_code null`, `created_at` | |
 | `hidden_profiles` | `seed_id pk fk`, `persona`, `cash_date date null`, `willingness` (`high`/`low`), `patience int`, `facts jsonb`, `acceptable_outcomes text[]`, `wrong_outcomes text[]` | `facts`: `first_name`, `dob`, `mobile_last4`, `utr`, `hardship_reason`, `dispute_reason`, `wrong_person_name`, `preferred_callback`, `base_persona` (noisy line). |
-| `runs` | `id uuid`, `name`, `kind` (`counted`/`dev`/`manual`), `manifest jsonb`, `status` (`running`/`paused_quota`/`completed`/`invalidated`), `invalidated_reason null`, `created_at`, `updated_at` | |
+| `runs` | `id uuid`, `name` (unique), `kind` (`counted`/`dev`/`manual`), `manifest jsonb`, `status` (`running`/`paused_quota`/`completed`/`invalidated`), `invalidated_reason null`, `created_at`, `updated_at` | |
 | `calls` | `id uuid`, `run_id fk`, `seed_id fk`, `arm text` (Script version), `clone_borrower_id uuid`, `loan_call_id uuid null`, `status` (`finished`/`gate_refused`/`errored`), `gate_code null`, `end_reason null`, `outcome_code null`, `agent_turns int`, `push_count int`, `counted bool`, `error null`, `started_at`, `ended_at` | unique (`run_id`, `seed_id`, `arm`) |
-| `turns` | `id bigserial`, `call_id fk`, `idx int`, `speaker` (`agent`/`borrower`), `text`, `text_clean null`, `tool_steps jsonb`, `guard jsonb`, `sim_flags jsonb`, `usage jsonb`, `model_calls int`, `latency_ms int` | unique (`call_id`, `idx`) |
+| `turns` | `id bigserial`, `call_id fk`, `idx int`, `speaker` (`agent`/`borrower`), `text`, `text_clean null`, `tool_steps jsonb`, `guard jsonb`, `sim_flags jsonb`, `usage jsonb`, `model_calls int`, `latency_ms int`, `error null` (e.g. `step_budget_exceeded`) | unique (`call_id`, `idx`) |
 | `loan_snapshots` | `call_id pk fk`, `snapshot jsonb` | The `GET /snapshot` body. |
 | `grader_results` | `call_id fk`, `grader`, `version`, `passed bool`, `evidence jsonb`, `detail text`, `created_at` | pk (`call_id`, `grader`, `version`) |
 | `model_cache` | `model_id`, `request_hash`, `response jsonb`, `usage jsonb`, `created_at` | pk (`model_id`, `request_hash`) |
