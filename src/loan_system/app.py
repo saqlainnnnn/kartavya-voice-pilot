@@ -38,8 +38,9 @@ def create_app(settings: LoanSettings) -> FastAPI:
 
     @app.exception_handler(ApiError)
     def api_error(request: Request, exc: ApiError) -> JSONResponse:
-        record_refusal(request, exc.code, exc.message)
-        return _error(exc.code, exc.message)
+        if not exc.audited:
+            record_refusal(request, exc.code, exc.message)
+        return _error(exc.code, exc.message, **exc.details)
 
     @app.exception_handler(RequestValidationError)
     def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

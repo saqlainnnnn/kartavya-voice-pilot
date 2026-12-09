@@ -71,6 +71,35 @@ def template_payload(**overrides: Any) -> dict[str, Any]:
     return payload
 
 
+def make_clone(client: TestClient, **overrides: Any) -> str:
+    created = client.post(
+        "/sim/templates", json=template_payload(**overrides), headers=runner_headers()
+    )
+    template_id = created.json()["data"]["borrower_id"]
+    cloned = client.post(f"/sim/templates/{template_id}/clone", headers=runner_headers())
+    return cloned.json()["data"]["borrower_id"]
+
+
+def start_call(client: TestClient, borrower_id: str, now: str):
+    return client.post("/calls", json={"borrower_id": borrower_id}, headers=runner_headers(now))
+
+
+def open_call(client: TestClient, now: str = SIM_NOW, **overrides: Any) -> tuple[str, str]:
+    """Clone a template and start a Call on it: (call_id, call_token)."""
+    borrower_id = make_clone(client, **overrides)
+    response = start_call(client, borrower_id, now)
+    assert response.status_code == 201, response.json()
+    data = response.json()["data"]
+    return data["call_id"], data["call_token"]
+
+
+def tool_headers(token: str | None, now: str | None = SIM_NOW) -> dict[str, str]:
+    headers = agent_headers(now)
+    if token is not None:
+        headers["X-Call-Token"] = token
+    return headers
+
+
 @pytest.fixture
 def make_client(test_databases) -> Iterator[Callable[..., TestClient]]:
     clients: list[TestClient] = []

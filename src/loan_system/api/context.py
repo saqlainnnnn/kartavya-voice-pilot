@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 import structlog
 from fastapi import Depends, Request
@@ -19,12 +19,15 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from loan_system.api.errors import ApiError, ErrorCode
+from loan_system.db.models import Call
 from loan_system.service.audit import Actor, AuditRecord, write_audit
+from loan_system.service.gate import hash_token
 from loan_system.settings import LoanSettings
 
 log = structlog.get_logger("loan_system.api")
 
 CLOCK_HEADER = "X-Simulated-Now"
+CALL_TOKEN_HEADER = "X-Call-Token"
 
 
 @dataclass
@@ -54,10 +57,28 @@ class RequestContext:
         uow = UnitOfWork(Session(self.engine))
         try:
             yield uow
+        except ApiError as refusal:
+            if refusal is not uow.kept_refusal:
+                uow.session.rollback()
+                self._note_ids(uow)
+                raise
+            # A refusal whose effect stands (e.g. a counted identity failure): commit the
+            # effect and its refused audit row together.
+            self._note_ids(uow)
+            record = complete(
+                self.draft,
+                decision="refused",
+                error_code=refusal.code,
+                result={"message": refusal.message, **refusal.details},
+            )
+            write_audit(uow.session, record)
+            uow.session.commit()
+            emit(record)
+            refusal.audited = True
+            raise
         except BaseException:
             uow.session.rollback()
-            self.draft.borrower_id = self.draft.borrower_id or uow.borrower_id
-            self.draft.call_id = self.draft.call_id or uow.call_id
+            self._note_ids(uow)
             raise
         else:
             record = complete(self.draft, decision="allowed", result=uow.result)
@@ -69,6 +90,10 @@ class RequestContext:
         finally:
             uow.session.close()
 
+    def _note_ids(self, uow: "UnitOfWork") -> None:
+        self.draft.borrower_id = self.draft.borrower_id or uow.borrower_id
+        self.draft.call_id = self.draft.call_id or uow.call_id
+
 
 @dataclass
 class UnitOfWork:
@@ -76,6 +101,12 @@ class UnitOfWork:
     result: dict[str, Any] | None = None
     borrower_id: uuid.UUID | None = None
     call_id: uuid.UUID | None = None
+    kept_refusal: ApiError | None = None
+
+    def refuse_keeping_effects(self, error: ApiError) -> NoReturn:
+        """Refuse the request but commit what it changed, with the refused audit row."""
+        self.kept_refusal = error
+        raise error
 
     def done(
         self,
@@ -165,28 +196,64 @@ def _clock(request: Request, settings: LoanSettings) -> tuple[datetime, datetime
     return now, now
 
 
-def runner_access(request: Request) -> RequestContext:
-    """Dependency for runner-only routes: runner key, then the clock."""
+def _authenticate(request: Request, required: Actor) -> AuditDraft:
+    """Start the request's audit draft and admit only the `required` key."""
     settings: LoanSettings = request.app.state.settings
-    action = _action_name(request)
-    draft = AuditDraft(actor="unauthenticated", action=action, request=dict(request.path_params))
+    draft = AuditDraft(
+        actor="unauthenticated", action=_action_name(request), request=dict(request.path_params)
+    )
     request.state.audit_draft = draft
 
+    keys = {
+        "runner": settings.loan_runner_key.get_secret_value(),
+        "agent": settings.loan_agent_key.get_secret_value(),
+    }
     token = _bearer_token(request)
-    if token is not None and _matches(token, settings.loan_runner_key.get_secret_value()):
-        draft.actor = "runner"
-    elif token is not None and _matches(token, settings.loan_agent_key.get_secret_value()):
-        draft.actor = "agent"
-        raise ApiError(ErrorCode.FORBIDDEN_FOR_KEY, "This key may not use this route.")
-    else:
+    holder = next(
+        (actor for actor, key in keys.items() if token is not None and _matches(token, key)),
+        None,
+    )
+    if holder is None:
         raise ApiError(ErrorCode.AUTH_INVALID, "Missing or invalid API key.")
+    draft.actor = holder
+    if holder != required:
+        raise ApiError(ErrorCode.FORBIDDEN_FOR_KEY, "This key may not use this route.")
+    return draft
 
-    now, simulated_now = _clock(request, settings)
+
+def _context(request: Request, draft: AuditDraft) -> RequestContext:
+    now, simulated_now = _clock(request, request.app.state.settings)
     draft.simulated_now = simulated_now
     return RequestContext(
-        request=request, engine=request.app.state.engine, actor="runner", now=now, draft=draft
+        request=request, engine=request.app.state.engine, actor=draft.actor, now=now, draft=draft
     )
+
+
+def runner_access(request: Request) -> RequestContext:
+    """Dependency for runner-only routes: runner key, then the clock."""
+    return _context(request, _authenticate(request, "runner"))
 
 
 RunnerAccess = Annotated[RequestContext, Depends(runner_access)]
 """A route parameter that admits only the runner key, with the request's clock resolved."""
+
+
+def agent_access(request: Request, call_id: uuid.UUID) -> RequestContext:
+    """Dependency for tool routes: agent key, this call's token, an open call, then the clock.
+
+    An unknown call and a wrong token get the same answer, so ids can't be probed.
+    """
+    draft = _authenticate(request, "agent")
+    token = request.headers.get(CALL_TOKEN_HEADER, "")
+    with Session(request.app.state.engine) as session:
+        call = session.get(Call, call_id)
+    if call is None or not hmac.compare_digest(hash_token(token), call.token_hash):
+        raise ApiError(ErrorCode.CALL_TOKEN_INVALID, "The call token does not open this call.")
+    draft.call_id, draft.borrower_id = call.id, call.borrower_id
+    if call.status != "open":
+        raise ApiError(ErrorCode.CALL_ENDED, "This call has ended.")
+    return _context(request, draft)
+
+
+AgentAccess = Annotated[RequestContext, Depends(agent_access)]
+"""A route parameter that admits only the agent key holding this call's token."""
