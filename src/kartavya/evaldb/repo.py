@@ -135,6 +135,11 @@ class EvalRepo:
             session.flush()
             session.add(HiddenProfileRow(**asdict(profile)))
 
+    def set_seed_template(self, seed_id: str, template_borrower_id: uuid.UUID) -> None:
+        """Point a Seed at a new template Borrower, e.g. after the loan database was reset."""
+        with Session(self._engine) as session, session.begin():
+            session.get_one(SeedRow, seed_id).template_borrower_id = template_borrower_id
+
     def create_run(self, *, name: str, kind: str, manifest: dict[str, Any]) -> RunRef:
         with Session(self._engine) as session, session.begin():
             run = RunRow(name=name, kind=kind, manifest=manifest)

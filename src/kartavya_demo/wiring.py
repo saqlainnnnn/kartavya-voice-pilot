@@ -5,6 +5,7 @@ import uuid
 import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
+from enum import StrEnum
 from pathlib import Path
 
 from sqlalchemy import create_engine
@@ -65,18 +66,29 @@ def eval_repo() -> Iterator[EvalRepo]:
         engine.dispose()
 
 
-def seed_demo(loan: LoanConnection, repo: EvalRepo) -> bool:
-    """Create the demo template Borrower and Seed. False if the Seed already exists."""
-    try:
-        repo.load_seed(conversation.SEED_ID)
-    except NoResultFound:
-        pass
-    else:
-        return False
+class Seeding(StrEnum):
+    CREATED = "Seeded demo."
+    EXISTS = "Seed demo already seeded."
+    RESTORED = "Re-created the demo template (the loan database had lost it)."
+
+
+def seed_demo(loan: LoanConnection, repo: EvalRepo) -> Seeding:
+    """Create the demo template Borrower and Seed if missing.
+
+    The Seed lives in the eval database and its template in the loan database, so either can
+    be reset alone: a Seed whose template is gone gets a new template.
+    """
     runner = loan.runner(conversation.SIMULATED_NOW)
-    template_id = runner.create_template(conversation.TEMPLATE)
-    repo.add_seed(conversation.seed(template_id), conversation.PROFILE)
-    return True
+    try:
+        seed, _ = repo.load_seed(conversation.SEED_ID)
+    except NoResultFound:
+        template_id = runner.create_template(conversation.TEMPLATE)
+        repo.add_seed(conversation.seed(template_id), conversation.PROFILE)
+        return Seeding.CREATED
+    if runner.borrower_exists(seed.template_borrower_id):
+        return Seeding.EXISTS
+    repo.set_seed_template(seed.id, runner.create_template(conversation.TEMPLATE))
+    return Seeding.RESTORED
 
 
 def play_demo(

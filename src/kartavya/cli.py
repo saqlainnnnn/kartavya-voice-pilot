@@ -57,6 +57,19 @@ def show(call_id: uuid.UUID) -> None:
     typer.echo(render_call(call, repo.grader_results(call_id)))
 
 
+def _guard_lines(guard: dict) -> list[str]:
+    """What the grounding guard did in one turn, in words."""
+    lines = []
+    if guard.get("ungrounded"):
+        lines.append(f"      ! ungrounded, spoken: {', '.join(guard['ungrounded'])}")
+    rejected = guard.get("rejected") or []
+    for i, attempt in enumerate(rejected):
+        last = i == len(rejected) - 1
+        then = "fallback line spoken" if last and guard.get("blocked") else "model asked again"
+        lines.append(f"      ! blocked: {', '.join(attempt)} (reply rejected, {then})")
+    return lines
+
+
 def render_call(call: CallRecord, results: list[StoredGraderResult]) -> str:
     outcome = call.outcome_code or call.gate_code or "-"
     header = (
@@ -75,9 +88,7 @@ def render_call(call: CallRecord, results: list[StoredGraderResult]) -> str:
                 status = (step.get("error") or {}).get("code", "error")
             arguments = json.dumps(step["arguments"], ensure_ascii=False)
             lines.append(f"      -> {step['tool']} {arguments}  {status}")
-        if turn.guard and (turn.guard.get("ungrounded") or turn.guard.get("rejected")):
-            flags = ", ".join(turn.guard.get("ungrounded") or [])
-            lines.append(f"      ! ungrounded: {flags or '-'}  rejected: {turn.guard['rejected']}")
+        lines += _guard_lines(turn.guard or {})
         if turn.error:
             lines.append(f"      ! {turn.error}")
     lines += ["", "Graders"]
