@@ -113,6 +113,11 @@ class EvalRepo:
             if record.snapshot is not None:
                 session.add(LoanSnapshotRow(call_id=record.id, snapshot=record.snapshot))
 
+    def calls_for_run(self, run_id: uuid.UUID) -> list[uuid.UUID]:
+        with Session(self._engine) as session:
+            query = select(CallRow.id).where(CallRow.run_id == run_id).order_by(CallRow.started_at)
+            return list(session.scalars(query))
+
     def load_call(self, call_id: uuid.UUID) -> CallRecord:
         with Session(self._engine) as session:
             row = session.get_one(CallRow, call_id)

@@ -17,6 +17,7 @@ import httpx
 from pydantic import BaseModel
 
 from kartavya.llm.types import ToolCall
+from kartavya.tools.specs import argument_errors
 
 CLOCK_HEADER = "X-Simulated-Now"
 CALL_TOKEN_HEADER = "X-Call-Token"
@@ -169,6 +170,15 @@ class AgentTools:
         self._headers = {**_headers(key, simulated_now), CALL_TOKEN_HEADER: call_token}
 
     def execute(self, call: ToolCall) -> ToolStep:
+        """Run one tool call. Unknown tools and invalid arguments never reach HTTP."""
+        problem = argument_errors(call.name, call.arguments)
+        if problem is not None:
+            return ToolStep(
+                tool=call.name,
+                arguments=call.arguments,
+                ok=False,
+                error={"code": "VALIDATION_ERROR", "message": problem},
+            )
         method, path = _ROUTES[call.name]
         started = time.perf_counter()
         response = self._http.request(

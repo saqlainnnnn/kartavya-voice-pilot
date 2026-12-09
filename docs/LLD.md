@@ -414,7 +414,7 @@ class ModelProvider(Protocol):
 ### 6.2 Tool clients (`kartavya/tools`)
 
 - `LoanConnection(http: httpx.Client, runner_key, agent_key)` holds the injected client (its `base_url` points at the Loan System). Two factories: `.runner(simulated_now) -> RunnerClient` (runner key; create template, clone, start, close, snapshot) and `.agent_tools(call_id, call_token, simulated_now) -> AgentTools` (agent key + call token; the 8 tools only). `RunnerClient.start_call` returns `StartedCall` or `GateRefusal`; any other unexpected answer raises `LoanApiError`.
-- `specs.py` holds the 8 `ToolSpec`s shown to the model; their JSON Schemas match the routes in §5.4.
+- `specs.py` defines each Tool's arguments as a strict pydantic model (no extra fields, JSON numbers only for amounts). The same model renders the plain JSON Schema shown to the model (no titles; optional fields simply not required) and validates what the model sends, so the two can't drift. The Loan System validates again.
 - `AgentTools.execute(tool_call) -> ToolStep`: unknown tool name or arguments that fail schema validation become `{ok: false, error: {code: "VALIDATION_ERROR"}}` **without** an HTTP request; everything else goes over HTTP. Every result, success or refusal, goes back to the model as a `tool` message containing the envelope JSON.
 - `ToolStep = {tool, arguments, ok, data | error, http_status, latency_ms}`.
 
@@ -525,8 +525,8 @@ sequenceDiagram
 - The **turn cap** counts agent turns. When the 12th agent turn ends without `end_call`, the runner closes with `turn_cap`.
 - The borrower is a `BorrowerPlayer` protocol: `opening() -> str` and `reply(agent_text) -> BorrowerReply{text, text_clean, agent_pushed, wants_to_hang_up}`. Phase 0 uses `ScriptedBorrower` (canned replies); phase 1 adds `SimulatedBorrower` (§8.2) and `HumanBorrower` (stdin).
 - Patience: the runner keeps `push_count` (sum of `agent_pushed`). If `push_count > patience` or `wants_to_hang_up`, the borrower's reply is spoken and the call closes with `borrower_hung_up`.
-- Noisy line: if the persona is `noisy_line`, `noise.garble(text, rng)` is applied after the reply; `text_clean` keeps the original.
-- Any exception mid-call: nothing is written, and the error propagates to the run loop (§8.5).
+- Noisy line: if the persona is `noisy_line`, `noise.garble(text, rng_for(seed_id, arm, turn_idx))` is applied after the reply; the agent hears the garbled text, and `text_clean` keeps the original (null on a clear line).
+- Any exception mid-call: nothing is written, and the error propagates to the run loop (§8.5). The Loan System's call session is left open; it is never reused, because a rerun uses a fresh clone (D39).
 
 ### 6.8 Graders (`kartavya/graders`)
 
