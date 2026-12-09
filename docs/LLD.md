@@ -223,6 +223,7 @@ One startup flag, `LOAN_SIMULATION_MODE`.
 | `Authorization: Bearer <LOAN_AGENT_KEY>` + `X-Call-Token: <token>` | agent tool client | the 8 tool routes under `/calls/{id}/…`, only for that call, only while it is `open` |
 
 - Wrong or missing key: `401 AUTH_INVALID`. Right key, wrong route: `403 FORBIDDEN_FOR_KEY`. Token doesn't match this call: `403 CALL_TOKEN_INVALID`. Call ended: `409 CALL_ENDED`.
+- An unknown call id also gets `403 CALL_TOKEN_INVALID`, so call ids can't be probed.
 - `call_token` is 32 random bytes, URL-safe base64, returned once by `POST /calls`. Only its SHA-256 is stored. Compared in constant time.
 - Tests: each key on each wrong route; a valid token used on another call id; a token used after `end_call`.
 
@@ -302,10 +303,10 @@ A booked slot never skips 1, 2, 6 or 7 (D37).
 #### 5.5.3 Dues (`service/dues.py`)
 
 For the borrower's loan, at IST date `today = ist_date(now)`:
-1. Allocate all payments to EMIs oldest-first.
+1. Allocate all payments received by `now` to EMIs oldest-first (a payment dated later in Simulated Time hasn't happened yet).
 2. Overdue EMIs = EMIs with `due_date <= today` and an unpaid remainder.
 3. **Dues** = sum of the unpaid remainders of overdue EMIs. **Minimum Due** = the unpaid remainder of the oldest overdue EMI. **DPD** = `today - oldest overdue due_date`.
-4. If there are no overdue EMIs, the loan is `pre_due`: the target is the next EMI.
+4. If there are no overdue EMIs, the loan is `pre_due`: the target is the next EMI's unpaid remainder. `next_emi` is the first future EMI with an unpaid remainder, or `null` when the loan is paid off.
 
 No fees, no penalties, no interest on arrears.
 
@@ -378,7 +379,7 @@ The model only ever sees `account_masked` (last 4 digits). Tests feed known valu
 
 ### 5.8 Audit
 
-`service/audit.py` writes one row per request in the same transaction as the request's effect. Actor comes from the key used. Refused requests are written too, with `decision = refused` and the code. `GET /calls/{id}/snapshot` returns the call's audit rows (already redacted).
+`service/audit.py` writes one row per request in the same transaction as the request's effect. A refusal that still changes state (an identity mismatch counts a failure) commits that change together with its refused row. Error objects may carry extra fields beside `code` and `message`, e.g. `attempts_left`. Actor comes from the key used. Refused requests are written too, with `decision = refused` and the code. `GET /calls/{id}/snapshot` returns the call's audit rows (already redacted).
 
 ---
 

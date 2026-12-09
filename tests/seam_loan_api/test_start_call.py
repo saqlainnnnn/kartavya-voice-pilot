@@ -9,20 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from tests.seam_loan_api.conftest import SIM_NOW, agent_headers, runner_headers, template_payload
-
-
-def make_clone(client: TestClient, **overrides: Any) -> str:
-    created = client.post(
-        "/sim/templates", json=template_payload(**overrides), headers=runner_headers()
-    )
-    template_id = created.json()["data"]["borrower_id"]
-    cloned = client.post(f"/sim/templates/{template_id}/clone", headers=runner_headers())
-    return cloned.json()["data"]["borrower_id"]
-
-
-def start_call(client: TestClient, borrower_id: str, now: str):
-    return client.post("/calls", json={"borrower_id": borrower_id}, headers=runner_headers(now))
+from tests.seam_loan_api.conftest import (
+    SIM_NOW,
+    agent_headers,
+    make_clone,
+    runner_headers,
+    start_call,
+    template_payload,
+)
 
 
 def attempts(client: TestClient, borrower_id: str) -> list[dict[str, Any]]:

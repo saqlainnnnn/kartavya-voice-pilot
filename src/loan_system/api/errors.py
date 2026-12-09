@@ -1,5 +1,6 @@
 from enum import StrEnum
 from http import HTTPStatus
+from typing import Any
 
 
 class ErrorCode(StrEnum):
@@ -49,9 +50,14 @@ _STATUS = {
 
 
 class ApiError(Exception):
-    """A refusal. Raised anywhere in a request; rendered as the error envelope and audited."""
+    """A refusal. Raised anywhere in a request; rendered as the error envelope and audited.
 
-    def __init__(self, code: ErrorCode, message: str) -> None:
+    `details` are extra fields for the error object, e.g. `attempts_left`.
+    """
+
+    def __init__(self, code: ErrorCode, message: str, **details: Any) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.details = details
+        self.audited = False  # set once the refusal's audit row is written
