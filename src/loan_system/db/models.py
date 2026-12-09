@@ -106,6 +106,19 @@ class Call(Base):
         CheckConstraint("identity_status IN ('unverified', 'verified', 'locked')"),
         CheckConstraint("status IN ('open', 'ended')"),
         CheckConstraint("identity_failures >= 0"),
+        CheckConstraint(
+            "outcome_code IN ('PTP', 'ALREADY_PAID', 'HARDSHIP_ESCALATED', 'DISPUTE_ESCALATED', "
+            "'WRONG_PARTY', 'CALLBACK', 'REFUSED', 'UNVERIFIED', 'ABANDONED')",
+            name="calls_outcome_code_check",
+        ),
+        CheckConstraint(
+            "end_reason IN ('agent_ended', 'borrower_hung_up', 'turn_cap')",
+            name="calls_end_reason_check",
+        ),
+        CheckConstraint(
+            "(status = 'open') = (outcome_code IS NULL AND end_reason IS NULL AND ended_at IS NULL)",
+            name="calls_ended_iff_outcome",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -119,6 +132,20 @@ class Call(Base):
     end_reason: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class Promise(Base):
+    """A Promise to Pay. At most one per call (unique on call_id)."""
+
+    __tablename__ = "promises"
+    __table_args__ = (CheckConstraint("amount_paise > 0"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), unique=True)
+    loan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loans.id"))
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    promise_date: Mapped[date]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
 
 
 class ContactAttempt(Base):

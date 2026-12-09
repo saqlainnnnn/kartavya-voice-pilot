@@ -1,30 +1,8 @@
 """get_dues: what the borrower owes, only after Identity Verification (LLD §5.5.3, D13, D43)."""
 
-from typing import Any
-
 import pytest
 
-from tests.seam_loan_api.conftest import SIM_NOW, open_call, template_payload, tool_headers
-
-EMI = 452_350
-
-
-def loan(payments: list[tuple[int, str]], **overrides: Any) -> list[dict[str, Any]]:
-    base = template_payload()["loans"][0]
-    base["payments"] = [
-        {"amount_paise": amount, "utr": f"UTR{i:09d}", "received_at": at}
-        for i, (amount, at) in enumerate(payments)
-    ]
-    return [{**base, **overrides}]
-
-
-def verified_call(client, now: str = SIM_NOW, **overrides: Any) -> tuple[str, str]:
-    call_id, token = open_call(client, now, **overrides)
-    verified = client.post(
-        f"/calls/{call_id}/identity", json={"dob": "1990-04-17"}, headers=tool_headers(token, now)
-    )
-    assert verified.status_code == 200
-    return call_id, token
+from tests.seam_loan_api.conftest import EMI, SIM_NOW, loan, open_call, tool_headers, verified_call
 
 
 def get_dues(client, call_id: str, token: str, now: str = SIM_NOW):
