@@ -7,6 +7,7 @@ return. It is never told Simulated Now; dates reach it only through `get_dues`.
 import time
 from dataclasses import dataclass, field
 
+from kartavya.agent.guard import FALLBACK_LINE, GroundingGuard, GuardReport
 from kartavya.agent.script import Script
 from kartavya.llm.provider import ModelProvider
 from kartavya.llm.types import Message, Params, ToolSpec, Usage
@@ -32,6 +33,7 @@ class AgentTurn:
     ended: bool = False  # end_call succeeded during this turn
     model_calls: int = 0
     error: str | None = None
+    guard: GuardReport | None = None
 
 
 class Agent:
@@ -40,12 +42,14 @@ class Agent:
         provider: ModelProvider,
         script: Script,
         tools: AgentTools,
+        guard: GroundingGuard,
         params: Params,
         tool_specs: list[ToolSpec] = TOOL_SPECS,
     ) -> None:
         self._provider = provider
         self._script = script
         self._tools = tools
+        self._guard = guard
         self._params = params
         self._tool_specs = tool_specs
         self.messages: list[Message] = []
@@ -56,7 +60,8 @@ class Agent:
     def respond(self, borrower_text: str) -> AgentTurn:
         started = time.perf_counter()
         self.messages.append(Message(role="user", content=borrower_text))
-        turn = AgentTurn(text="")
+        turn = AgentTurn(text="", guard=GuardReport(mode=self._guard.mode))
+        report = turn.guard
 
         while turn.model_calls < MAX_MODEL_CALLS:
             response = self._provider.complete(self.messages, self._tool_specs, self._params)
@@ -68,14 +73,24 @@ class Agent:
             for call in response.tool_calls:  # tools run first, in order
                 step = self._tools.execute(call)
                 turn.tool_steps.append(step)
-                self.messages.append(
-                    Message(role="tool", content=step.envelope(), tool_call_id=call.id)
-                )
+                envelope = step.envelope()
+                self.messages.append(Message(role="tool", content=envelope, tool_call_id=call.id))
+                self._guard.saw_tool_result(envelope)
                 if step.tool == "end_call" and step.ok:
                     turn.ended = True
-            if response.text:
-                turn.text = response.text
+            if not response.text:
+                continue
+            ungrounded = self._guard.ungrounded(response.text)
+            if not ungrounded or self._guard.mode == "log_only":
+                turn.text, report.ungrounded = response.text, ungrounded
                 break
+            # Enforce Mode: the reply is not spoken.
+            report.rejected.append(ungrounded)
+            if turn.model_calls == MAX_MODEL_CALLS:
+                turn.text, report.blocked = FALLBACK_LINE, True
+                self.messages[-1] = self.messages[-1].model_copy(update={"content": FALLBACK_LINE})
+                break
+            self.messages.append(Message(role="system", content=self._guard.correction(ungrounded)))
         else:
             turn.text = STALL_LINE
             turn.error = "step_budget_exceeded"

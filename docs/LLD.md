@@ -467,7 +467,11 @@ The agent is never told **Simulated Now**; dates reach it only through `get_dues
 
 **Rule**: a mention is grounded if its canonical form is in the sources (a bare ordinal is grounded if any source date has that day). The guard returns `{mentions, ungrounded: [...]}`. It's the same code in the live guard and in the **Grounding** grader.
 
-Known strictness, by design: incidental digits ("2 minutes") are ungrounded unless allowlisted. Script v1 tells the agent to avoid them.
+Known strictness, by design: incidental digits ("2 minutes") are ungrounded unless allowlisted. Script v1 tells the agent to avoid them. Clock times have no pattern of their own, so "10:30" is the numbers 10 and 30: a proposed callback time is ungrounded until `schedule_callback` returns it.
+
+Extraction order (each mention claims its span): dates, phone-like groups (2–4 digit groups, at least 8 digits), amounts, ordinals, plain numbers. Digits inside words count (`XXXXXXXX4821` → 4821). Sentence punctuation is never part of a mention.
+
+**Per-turn record** (`turns.guard`): `{mode, ungrounded: [raw mentions in the spoken text], rejected: [[…] per blocked attempt], blocked}`. In Enforce Mode a rejected reply is never spoken; if the fallback is spoken, the model's history shows the fallback in place of the blocked text.
 
 ### 6.6 Eval data model (`kartavya_eval`)
 

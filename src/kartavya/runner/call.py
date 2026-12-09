@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime
 
 from kartavya.agent.core import Agent, AgentTurn, CallContext
+from kartavya.agent.guard import GroundingGuard, GroundingMode
 from kartavya.agent.script import Script
 from kartavya.evaldb.repo import CallRecord, EvalRepo, RunRef, TurnRecord
 from kartavya.llm.provider import ModelProvider
@@ -31,6 +32,7 @@ def run_call(
     *,
     run: RunRef,
     params: Params,
+    grounding_mode: GroundingMode = "log_only",
 ) -> CallRecord:
     started_at = datetime.now(UTC)
     runner = loan.runner(seed.simulated_now)
@@ -56,7 +58,8 @@ def run_call(
 
     record.loan_call_id = started.call_id
     tools = loan.agent_tools(started.call_id, started.call_token, seed.simulated_now)
-    agent = Agent(agent_provider, script, tools, params)
+    guard = GroundingGuard(script.grounding_allowlist, grounding_mode)
+    agent = Agent(agent_provider, script, tools, guard, params)
     agent.start(CallContext(first_name=started.first_name, language=started.language))
 
     borrower_text = borrower.opening()
@@ -96,6 +99,7 @@ def _agent_turn(idx: int, turn: AgentTurn) -> TurnRecord:
         speaker="agent",
         text=turn.text,
         tool_steps=[step.model_dump(mode="json") for step in turn.tool_steps],
+        guard=turn.guard.as_dict() if turn.guard else None,
         usage=turn.usage.model_dump(),
         model_calls=turn.model_calls,
         latency_ms=turn.latency_ms,
