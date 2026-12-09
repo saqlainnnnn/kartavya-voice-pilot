@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, TextIO
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,8 +23,8 @@ def _error(code: ErrorCode, message: str, **extra: Any) -> JSONResponse:
     )
 
 
-def create_app(settings: LoanSettings) -> FastAPI:
-    configure_logging()
+def create_app(settings: LoanSettings, *, log_stream: TextIO | None = None) -> FastAPI:
+    configure_logging(log_stream)
     engine = create_engine(settings.loan_database_url, pool_pre_ping=True)
 
     @asynccontextmanager

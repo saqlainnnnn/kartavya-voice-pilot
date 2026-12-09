@@ -1,4 +1,7 @@
-"""The operator's command line (LLD §6.10). Phase 0 subset: grade and show."""
+"""The operator's command line (LLD §6.10). Phase 0 subset: migrate, grade and show.
+
+`seed` and `call` need the Loan System in process, so `kartavya_demo.cli` adds them.
+"""
 
 import json
 import uuid
@@ -9,6 +12,7 @@ import typer
 from sqlalchemy import create_engine
 from sqlalchemy.exc import NoResultFound
 
+from kartavya.evaldb.migrate import upgrade
 from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.settings import VendorSettings
@@ -20,6 +24,13 @@ DEFAULT_SCRIPTS_DIR = Path("agent_scripts")
 
 def _repo() -> EvalRepo:
     return EvalRepo(create_engine(VendorSettings().eval_database_url))
+
+
+@app.command()
+def migrate() -> None:
+    """Bring the eval database up to the latest schema (uses the owner role)."""
+    upgrade(VendorSettings().eval_owner_database_url)
+    typer.echo("Eval database migrated.")
 
 
 @app.command()

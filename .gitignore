@@ -16,6 +16,7 @@ build/
 # Local run artefacts
 .scratch/
 runs/
+logs/
 *.log
 
 # Editors / OS

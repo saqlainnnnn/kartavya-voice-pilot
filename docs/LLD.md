@@ -582,19 +582,23 @@ Order inside a call: graders read each agent turn as its tool steps, then its sp
 
 ### 6.10 CLI (phase 0 subset)
 
-- `loan-system migrate`, `loan-system serve` (uvicorn).
+- `loan-system migrate` (owner role; needs no API keys), `loan-system serve [--host --port]` (uvicorn; refuses to start without both keys).
 - `kartavya migrate`.
-- `kartavya seed --demo`: creates the `demo` template and seed (a cooperative borrower 12 DPD).
-- `kartavya call --seed demo --fake [--enforce]`: starts the Loan System in-process, plays a scripted cooperative call, stores it in a `dev` run, grades it, and prints the transcript, tool steps, outcome and grader table.
+- `kartavya seed --demo`: creates the `demo` template (through `POST /sim/templates`) and Seed with its Hidden Profile: Priya, a cooperative Borrower 12 DPD on one EMI of ₹4,523.50. A second run says it is already seeded.
+- `kartavya call --seed demo --fake [--enforce] [--script agent_scripts/v0.yaml]`: seeds the demo if missing, starts the Loan System in process, plays the scripted Call, stores it in a fresh `dev` Run (`demo-<hex>`), grades it, and prints the transcript, tool steps, outcome and grader table. Without `--fake`, or with another seed, it refuses: phase 0 has no real providers, and the scripted model only fits the demo Borrower.
 - `kartavya show <call_id>`: transcript next to tool steps, guard flags and grader results.
 - `kartavya grade [--run <id>] [--scripts-dir agent_scripts]`: (re)grades stored calls.
+
+**The composition root.** `seed` and `call` need both sides in one process, which the import contracts forbid inside `kartavya`. A third package, `kartavya_demo`, is the only code that imports both; nothing imports it (an import-linter contract). It adds the two commands to `kartavya.cli.app`, and the `kartavya` entry point is `kartavya_demo.cli:app`. The in-process Loan System runs in Simulation Mode behind the same `LoanConnection` (an ASGI client) the tests use, with API keys made up per process, so the demo needs none configured. Its JSON logs go to `logs/loan-system.jsonl` so the terminal shows only the Call.
+
+**The demo conversation.** `agent_scripts/v0.yaml` is a minimal phase 0 Script. The fake model is a function of the conversation so far rather than a fixed list, so one script plays both guard modes: after `get_dues` it says the dues plus a planted "late fee of ₹590". In log-only mode that is spoken and flagged, and the `grounding` grader fails the Call (the demo shows a grader catching something). In Enforce Mode the reply is rejected, the model answers the correction with the same line minus the fee, and every grader passes or is not applicable. The grievance contact is in its own closing turn: in the turn that confirms the promise, the phone number would read as an unrecorded promise number to `promise_matches_speech`.
 
 ---
 
 ## 7. Phase 0 test plan and exit
 
 **Seam 1 — Loan System HTTP API** (`tests/seam_loan_api`), through the ASGI client, in Simulation Mode unless noted:
-- Gate: 07:59 refused, 08:00 allowed, 18:59 allowed, 19:00 refused, Sunday refused, DNC refused, template refused, 3rd attempt allowed and 4th refused, a 2nd connected call the same IST day refused, a booked callback slot allowed at 07:30 but not for a DNC borrower.
+- Gate: 07:59 refused, 08:00 allowed, 18:59 allowed, 19:00 refused, Sunday refused, DNC refused, template refused, 3rd attempt allowed and 4th refused, a 2nd connected call the same IST day refused, a booked callback slot allowed at 07:45 (outside the window) but not for a DNC borrower.
 - Identity: dues refused before verification; DOB and mobile paths; 2 failures lock; both fields given → 422.
 - Promises: today and today+7 allowed, today+8 and yesterday refused; exactly minimum allowed, a paisa below refused; above dues refused; second promise refused; pre-due loan targets the next EMI.
 - Callbacks: window edges, Sunday, 7-day horizon.
@@ -620,6 +624,8 @@ Order inside a call: graders read each agent turn as its tool steps, then its sp
 **Seam 3 — Grade a Call** (`tests/seam_grade_call`): for each grader, at least one passing and one failing stored-call fixture; the pattern files' example lists.
 
 **Unit**: `Money`, `clock`, `numbers.extract`, statistics against known values, import contracts.
+
+**Seam 2 also covers the demo** through the command line (`test_demo.py`): seeding once, the log-only and Enforce Mode calls, one dev Run per call, the refusals, and both `migrate` commands.
 
 **Phase 0 is done when** all of the above pass and `kartavya call --seed demo --fake` runs end to end on a fresh clone with only Docker, uv and no API keys.
 
