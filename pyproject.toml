@@ -10,10 +10,12 @@ dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
+    "scipy>=1.18.1",
     "sqlalchemy>=2",
     "structlog>=26.1.0",
     "typer>=0.29.3",
@@ -75,3 +77,12 @@ name = "Graders read only stored records"
 type = "forbidden"
 source_modules = ["kartavya.graders"]
 forbidden_modules = ["kartavya.tools", "kartavya.llm", "kartavya.runner"]
+
+[[tool.importlinter.contracts]]
+name = "Statistics are pure functions over numbers"
+type = "forbidden"
+source_modules = ["kartavya.stats"]
+forbidden_modules = [
+    "kartavya.agent", "kartavya.evaldb", "kartavya.graders", "kartavya.llm",
+    "kartavya.runner", "kartavya.sim", "kartavya.tools",
+]
