@@ -48,7 +48,10 @@ class TestDatabases:
 
 @pytest.fixture(scope="session")
 def test_databases() -> TestDatabases:
-    dbs = TestDatabases(LoanSettings(), VendorSettings())
+    # Only the database URLs are read here; the API keys are set per client in the seam fixtures.
+    placeholder_key = "unused-placeholder-key"
+    loan = LoanSettings(loan_agent_key=placeholder_key, loan_runner_key=placeholder_key)
+    dbs = TestDatabases(loan, VendorSettings())
     for url in (dbs.loan_owner, dbs.eval_owner):
         _require_postgres(url)
     upgrade_loan(dbs.loan_owner)
