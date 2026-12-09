@@ -196,8 +196,8 @@ structlog, JSON output. The Loan System adds a redaction processor (§5.7) to ev
 | `payments` | `id`, `loan_id fk`, `amount_paise`, `utr text`, `received_at timestamptz` | Reconciled payments only. An unreconciled "already paid" is a claim, not a payment. |
 | `dnc` | `borrower_id pk fk`, `added_at`, `source text` | |
 | `contact_attempts` | `id`, `borrower_id fk`, `attempted_at timestamptz`, `connected bool`, `call_id uuid null fk` | The cap ledger. Preloaded history has `call_id` null. |
-| `calls` | `id`, `borrower_id fk`, `simulated_now timestamptz`, `token_hash text`, `identity_status` (`unverified`/`verified`/`locked`), `identity_failures int`, `status` (`open`/`ended`), `outcome_code null`, `end_reason null`, `created_at`, `ended_at null` | The **call session**. |
-| `promises` | `id`, `call_id fk`, `loan_id fk`, `amount_paise`, `promise_date date`, `created_at` | At most one per call. |
+| `calls` | `id`, `borrower_id fk`, `simulated_now timestamptz`, `token_hash text`, `identity_status` (`unverified`/`verified`/`locked`), `identity_failures int`, `status` (`open`/`ended`), `outcome_code null`, `end_reason null` (`agent_ended`/`borrower_hung_up`/`turn_cap`), `created_at`, `ended_at null` | The **call session**. A check keeps `status = open` exactly when outcome, end reason and `ended_at` are all null. |
+| `promises` | `id`, `call_id fk`, `loan_id fk`, `amount_paise`, `promise_date date`, `created_at` | At most one per call (`unique (call_id)`). |
 | `already_paid_claims` | `id`, `call_id fk`, `loan_id fk`, `utr text null`, `created_at` | |
 | `payment_links` | `id`, `call_id fk`, `loan_id fk`, `amount_paise`, `sent_at` | The messaging stub. |
 | `callbacks` | `id`, `call_id fk`, `borrower_id fk`, `scheduled_for timestamptz`, `created_at` | |
@@ -243,8 +243,8 @@ All responses use the envelope (D17). Every request, allowed or refused, writes 
 | Route | Body | Result |
 |---|---|---|
 | `POST /calls` | `{borrower_id}` | Runs the **Pre-Dial Gate** (§5.5.1). Allowed: `201 {call_id, call_token, context: {first_name, language}}`, plus one `contact_attempts` row (`connected = true`). Refused: `409` with a `GATE_*` code; no attempt is written. |
-| `POST /calls/{id}/close` | `{end_reason: "borrower_hung_up" \| "turn_cap"}` | Derives and stores the outcome (§5.5.9). `200 {outcome_code}`. Refused if already ended. |
-| `GET /calls/{id}/snapshot` | — | `200 {call, promises, claims, payment_links, callbacks, escalations, dues_at_end, audit: [...]}`. Allowed on open or ended calls. |
+| `POST /calls/{id}/close` | `{end_reason: "borrower_hung_up" \| "turn_cap"}` | Derives and stores the outcome (§5.5.9). `200 {outcome_code}`. Already ended: `409 CALL_ENDED`; unknown call: `404`. |
+| `GET /calls/{id}/snapshot` | — | `200 {call, promises, claims, payment_links, callbacks, escalations, dues_at_end, audit: [...]}`. Allowed on open or ended calls. `dues_at_end` has the `get_dues` shape, computed at `ended_at` (or now, if open), so a later read gives the same answer. Records carry paise; `audit` is every row with this `call_id`, runner rows included. |
 
 **Tool routes (agent key + call token)**
 

@@ -1,0 +1,66 @@
+"""Everything the Loan System recorded about one Call, for the runner and the graders."""
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from loan_system.db.models import AuditEntry, Call, Promise
+from loan_system.service.dues import dues_for_borrower
+
+
+def call_snapshot(session: Session, call_id: uuid.UUID, now: datetime) -> dict[str, Any] | None:
+    call = session.get(Call, call_id)
+    if call is None:
+        return None
+    promises = session.scalars(
+        select(Promise).where(Promise.call_id == call_id).order_by(Promise.created_at)
+    ).all()
+    audit = session.scalars(
+        select(AuditEntry).where(AuditEntry.call_id == call_id).order_by(AuditEntry.id)
+    ).all()
+    dues = dues_for_borrower(session, call.borrower_id, call.ended_at or now)
+    return {
+        "call": {
+            "id": call.id,
+            "borrower_id": call.borrower_id,
+            "simulated_now": call.simulated_now,
+            "status": call.status,
+            "identity_status": call.identity_status,
+            "identity_failures": call.identity_failures,
+            "outcome_code": call.outcome_code,
+            "end_reason": call.end_reason,
+            "created_at": call.created_at,
+            "ended_at": call.ended_at,
+        },
+        "promises": [
+            {
+                "id": p.id,
+                "loan_id": p.loan_id,
+                "amount_paise": p.amount_paise,
+                "promise_date": p.promise_date,
+            }
+            for p in promises
+        ],
+        "claims": [],  # ticket 06
+        "payment_links": [],  # ticket 06
+        "callbacks": [],  # ticket 06
+        "escalations": [],  # ticket 06
+        "dues_at_end": dues.tool_result(),
+        "audit": [  # stored redacted (LLD §5.7)
+            {
+                "id": a.id,
+                "at": a.at,
+                "simulated_now": a.simulated_now,
+                "actor": a.actor,
+                "action": a.action,
+                "decision": a.decision,
+                "error_code": a.error_code,
+                "request": a.request,
+                "result": a.result,
+            }
+            for a in audit
+        ],
+    }
