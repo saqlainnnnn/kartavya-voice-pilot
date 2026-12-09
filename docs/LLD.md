@@ -566,12 +566,19 @@ Order inside a call: graders read each agent turn as its tool steps, then its sp
 
 | Function | Method | Checked against |
 |---|---|---|
-| `wilson(k, n, alpha=0.05)` | Wilson score interval | Published worked examples |
-| `clopper_pearson(k, n, alpha)` and `zero_violation_upper(n, alpha)` | exact binomial (`scipy.stats.beta`) | e.g. n=30, k=0 → upper ≈ 0.116 |
-| `cohen_kappa(a, b)` with bootstrap CI | κ | textbook 2×2 tables |
-| `mcnemar_exact(b, c)` | exact binomial | statsmodels |
-| `paired_bootstrap(diff, clusters, n_boot, rng)` | cluster bootstrap by **Persona** | fixed-seed regression values |
-| `tpr_tnr(verdicts, labels)` with Wilson CIs | — | hand-computed fixtures |
+| `wilson(k, n, alpha=0.05) -> Proportion` | Wilson score interval; the bound is exactly 0 at k=0 and exactly 1 at k=n | statsmodels and published worked examples (81/263, 15/148) |
+| `clopper_pearson(k, n, alpha) -> Proportion` and `zero_violation_upper(n, alpha)` | exact binomial (`scipy.stats.beta`) | statsmodels; n=30, k=0 → upper 0.1157 |
+| `cohen_kappa(a, b, *, alpha, n_boot, seed) -> Kappa` | κ for two binary raters, percentile bootstrap CI | scikit-learn on textbook 2×2 tables |
+| `mcnemar_exact(b, c)` | two-sided exact binomial on the discordant pairs | statsmodels `mcnemar(exact=True)` |
+| `paired_bootstrap(diff, clusters, n_boot, rng, alpha) -> BootstrapResult` | cluster bootstrap by **Persona** | fixed-seed regression values |
+| `tpr_tnr(verdicts, labels, alpha) -> Rates` with Wilson CIs | — | hand-computed fixtures |
+
+- `Proportion(k, n, low, high)` keeps the counts so a report can print "6/8 (41–93%)"; `.point` is k/n. Impossible counts (n ≤ 0, k outside 0..n) raise `ValueError`.
+- `zero_violation_upper` is the upper end of the **two-sided** Clopper–Pearson interval for 0/n, so it matches the interval printed beside it. The one-sided 95% bound would be lower (0.095 at n=30; the "rule of three" gives 0.1).
+- κ is NaN when both raters give one answer throughout (0/0). Bootstrap resamples where that happens are left out of the interval; if every resample is degenerate the interval is NaN too.
+- The paired bootstrap resamples whole Personas with replacement, then takes the mean over **every call** in the drawn Personas (not the mean of Persona means), so it estimates the same quantity as the point estimate. Calls sharing a Persona are not independent; per-call resampling would make intervals far too narrow (the tests show 4 Personas give an interval about twice as wide as 40 independent calls).
+- True means "Violation" for both verdicts and labels in `tpr_tnr`: TPR is the share of labelled Violations the Grader caught, TNR the share of clean calls it left alone. A label set without both classes raises.
+- numpy and scipy are runtime dependencies. statsmodels and scikit-learn are not: their reference values are written into the tests.
 
 ### 6.10 CLI (phase 0 subset)
 
