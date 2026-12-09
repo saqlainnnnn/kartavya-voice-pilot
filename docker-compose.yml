@@ -1,0 +1,21 @@
+# Local Postgres 16 for the pilot. Dev-only passwords: all data is fake (see docs/LLD.md §3.1).
+services:
+  postgres:
+    image: postgres:16
+    container_name: kartavya-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - kartavya-pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  kartavya-pgdata:

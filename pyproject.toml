@@ -6,14 +6,29 @@ authors = [
     { name = "saqlainnnnn", email = "saqainsibtain123@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "sqlalchemy>=2",
+    "structlog>=26.1.0",
+    "typer>=0.29.3",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = ["kartavya", "loan_system", "kartavya_common"]
+
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -24,3 +39,36 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+# Client/vendor boundaries, checked by tests/test_boundaries.py (docs/LLD.md §2).
+[tool.importlinter]
+root_packages = ["kartavya", "loan_system", "kartavya_common"]
+
+[[tool.importlinter.contracts]]
+name = "Loan System and vendor side never import each other"
+type = "independence"
+modules = ["loan_system", "kartavya"]
+
+[[tool.importlinter.contracts]]
+name = "Shared kernel imports neither side"
+type = "forbidden"
+source_modules = ["kartavya_common"]
+forbidden_modules = ["loan_system", "kartavya"]
+
+[[tool.importlinter.contracts]]
+name = "Agent never sees eval storage, the simulator, the runner or graders"
+type = "forbidden"
+source_modules = ["kartavya.agent"]
+forbidden_modules = ["kartavya.evaldb", "kartavya.sim", "kartavya.runner", "kartavya.graders"]
+
+[[tool.importlinter.contracts]]
+name = "Simulator never imports the agent or its tools"
+type = "forbidden"
+source_modules = ["kartavya.sim"]
+forbidden_modules = ["kartavya.agent", "kartavya.tools"]
+
+[[tool.importlinter.contracts]]
+name = "Graders read only stored records"
+type = "forbidden"
+source_modules = ["kartavya.graders"]
+forbidden_modules = ["kartavya.tools", "kartavya.llm", "kartavya.runner"]
