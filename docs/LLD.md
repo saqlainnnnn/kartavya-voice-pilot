@@ -408,14 +408,14 @@ class ModelProvider(Protocol):
 ```
 
 - `ScriptedFakeProvider(responses: list[ModelResponse] | Callable[[list[Message]], ModelResponse])` plays canned replies; it raises `FakeExhausted` if asked for more, so a test fails instead of hanging.
-- `CachedProvider(inner, cache_repo)` wraps any provider. Key: SHA-256 of canonical JSON `{model_id, messages, tools, params}`. A hit returns the stored response with `usage.cached = true` recorded; a miss calls through and stores. Errors are never cached.
+- `CachedProvider(inner, cache_repo)` wraps any provider. Key: SHA-256 of canonical JSON `{model_id, messages, tools, params}`. A hit returns the stored response with `usage.cache_hits = 1` (summed per turn, so a turn records how many of its model calls cost no quota); a miss calls through and stores. Errors are never cached. The store is a small protocol (`get`/`put`) implemented by the eval database, so `llm/` imports no database code.
 - Phase 1 adds `GeminiProvider` and `GroqProvider` (§8.1). Nothing outside `llm/` imports a vendor SDK.
 
 ### 6.2 Tool clients (`kartavya/tools`)
 
 - `LoanConnection(http: httpx.Client, runner_key, agent_key)` holds the injected client (its `base_url` points at the Loan System). Two factories: `.runner(simulated_now) -> RunnerClient` (runner key; create template, clone, start, close, snapshot) and `.agent_tools(call_id, call_token, simulated_now) -> AgentTools` (agent key + call token; the 8 tools only). `RunnerClient.start_call` returns `StartedCall` or `GateRefusal`; any other unexpected answer raises `LoanApiError`.
 - `specs.py` defines each Tool's arguments as a strict pydantic model (no extra fields, JSON numbers only for amounts). The same model renders the plain JSON Schema shown to the model (no titles; optional fields simply not required) and validates what the model sends, so the two can't drift. The Loan System validates again.
-- `AgentTools.execute(tool_call) -> ToolStep`: unknown tool name or arguments that fail schema validation become `{ok: false, error: {code: "VALIDATION_ERROR"}}` **without** an HTTP request; everything else goes over HTTP. Every result, success or refusal, goes back to the model as a `tool` message containing the envelope JSON.
+- `AgentTools.execute(tool_call) -> ToolStep`: unknown tool name or arguments that fail schema validation become `{ok: false, error: {code: "VALIDATION_ERROR"}}` **without** an HTTP request; everything else goes over HTTP. Every result, success or refusal, goes back to the model as a `tool` message containing the envelope JSON, minus record ids (`promise_id`, `claim_id`, …): the model never needs them, and fresh UUIDs would make every rerun's requests differ and defeat the cache. The stored `ToolStep` keeps them.
 - `ToolStep = {tool, arguments, ok, data | error, http_status, latency_ms}`.
 
 ### 6.3 Script (`kartavya/agent/script.py`, `agent_scripts/*.yaml`)

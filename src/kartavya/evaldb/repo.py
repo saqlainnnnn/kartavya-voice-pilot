@@ -10,12 +10,14 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Engine, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from kartavya.evaldb.models import (
     CallRow,
     HiddenProfileRow,
     LoanSnapshotRow,
+    ModelCacheRow,
     RunRow,
     SeedRow,
     TurnRow,
@@ -87,9 +89,35 @@ _CALL_COLUMNS = [
 ]
 
 
+class ModelCacheStore:
+    """The eval database as the response cache's store (`kartavya.llm.cache.CacheStore`)."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def get(self, model_id: str, request_hash: str) -> dict[str, Any] | None:
+        with Session(self._engine) as session:
+            row = session.get(ModelCacheRow, (model_id, request_hash))
+            return row.response if row else None
+
+    def put(self, model_id: str, request_hash: str, response: dict[str, Any]) -> None:
+        """First writer wins: a concurrent duplicate is the same response, so it is dropped."""
+        statement = insert(ModelCacheRow).values(
+            model_id=model_id,
+            request_hash=request_hash,
+            response=response,
+            usage=response.get("usage", {}),
+        )
+        with Session(self._engine) as session, session.begin():
+            session.execute(statement.on_conflict_do_nothing())
+
+
 class EvalRepo:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
+
+    def model_cache(self) -> ModelCacheStore:
+        return ModelCacheStore(self._engine)
 
     def add_seed(self, seed: Seed, profile: HiddenProfile) -> None:
         with Session(self._engine) as session, session.begin():

@@ -136,9 +136,24 @@ class ToolStep(BaseModel):
     latency_ms: int = 0
 
     def envelope(self) -> str:
-        """The tool message the model sees: the Loan System's envelope, as JSON."""
-        body = {"ok": True, "data": self.data} if self.ok else {"ok": False, "error": self.error}
+        """The tool message the model sees: the Loan System's envelope, as JSON.
+
+        Record ids (`promise_id`, ...) are left out: the model never needs them, and as fresh
+        UUIDs they would make every rerun's requests differ, defeating the response cache.
+        """
+        if self.ok:
+            body = {"ok": True, "data": _without_ids(self.data)}
+        else:
+            body = {"ok": False, "error": self.error}
         return json.dumps(body, ensure_ascii=False)
+
+
+def _without_ids(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_ids(v) for k, v in value.items() if not k.endswith("_id")}
+    if isinstance(value, list):
+        return [_without_ids(item) for item in value]
+    return value
 
 
 _ROUTES: dict[str, tuple[str, str]] = {

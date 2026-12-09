@@ -127,3 +127,15 @@ class LoanSnapshotRow(Base):
 
     call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), primary_key=True)
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class ModelCacheRow(Base):
+    """Model responses by (model id, request hash) (D21)."""
+
+    __tablename__ = "model_cache"
+
+    model_id: Mapped[str] = mapped_column(primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    usage: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
