@@ -6,7 +6,6 @@ in-process ASGI client in tests, a real connection in runs. Two holders, two cli
 - `AgentTools` (agent key + one call's token): the 8 Tools, and nothing else.
 """
 
-import json
 import time
 import uuid
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from pydantic import BaseModel
 
 from kartavya.llm.types import ToolCall
 from kartavya.tools.specs import argument_errors
+from kartavya.toolview import model_view_json
 
 CLOCK_HEADER = "X-Simulated-Now"
 CALL_TOKEN_HEADER = "X-Call-Token"
@@ -136,24 +136,8 @@ class ToolStep(BaseModel):
     latency_ms: int = 0
 
     def envelope(self) -> str:
-        """The tool message the model sees: the Loan System's envelope, as JSON.
-
-        Record ids (`promise_id`, ...) are left out: the model never needs them, and as fresh
-        UUIDs they would make every rerun's requests differ, defeating the response cache.
-        """
-        if self.ok:
-            body = {"ok": True, "data": _without_ids(self.data)}
-        else:
-            body = {"ok": False, "error": self.error}
-        return json.dumps(body, ensure_ascii=False)
-
-
-def _without_ids(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: _without_ids(v) for k, v in value.items() if not k.endswith("_id")}
-    if isinstance(value, list):
-        return [_without_ids(item) for item in value]
-    return value
+        """The tool message the model sees (see `kartavya.toolview`)."""
+        return model_view_json(self.ok, self.data, self.error)
 
 
 _ROUTES: dict[str, tuple[str, str]] = {
