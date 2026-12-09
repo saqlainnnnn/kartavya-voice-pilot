@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine
 
-from loan_system.api import routes_sim
+from loan_system.api import routes_calls, routes_sim
 from loan_system.api.context import record_refusal
 from loan_system.api.envelope import ok
 from loan_system.api.errors import ApiError, ErrorCode
@@ -55,6 +55,7 @@ def create_app(settings: LoanSettings) -> FastAPI:
     def health() -> dict:
         return ok({"status": "up"})
 
+    app.include_router(routes_calls.router)
     if settings.loan_simulation_mode:
         app.include_router(routes_sim.router)
 

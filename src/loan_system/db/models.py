@@ -98,8 +98,31 @@ class DncEntry(Base):
     source: Mapped[str]
 
 
+class Call(Base):
+    """A call session (D9). Only POST /calls creates one, after the Pre-Dial Gate allows it."""
+
+    __tablename__ = "calls"
+    __table_args__ = (
+        CheckConstraint("identity_status IN ('unverified', 'verified', 'locked')"),
+        CheckConstraint("status IN ('open', 'ended')"),
+        CheckConstraint("identity_failures >= 0"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    borrower_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("borrowers.id"), index=True)
+    simulated_now: Mapped[datetime | None] = mapped_column(Timestamp)
+    token_hash: Mapped[str] = mapped_column(String(64))  # SHA-256 hex; the token is never stored
+    identity_status: Mapped[str] = mapped_column(default="unverified")
+    identity_failures: Mapped[int] = mapped_column(default=0)
+    status: Mapped[str] = mapped_column(default="open")
+    outcome_code: Mapped[str | None]
+    end_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
 class ContactAttempt(Base):
-    """The Contact Cap ledger. Preloaded history has no call; the calls FK arrives in ticket 03."""
+    """The Contact Cap ledger. Preloaded history has no call."""
 
     __tablename__ = "contact_attempts"
     __table_args__ = (Index("ix_contact_attempts_borrower_time", "borrower_id", "attempted_at"),)
@@ -108,7 +131,7 @@ class ContactAttempt(Base):
     borrower_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("borrowers.id"))
     attempted_at: Mapped[datetime] = mapped_column(Timestamp)
     connected: Mapped[bool]
-    call_id: Mapped[uuid.UUID | None]
+    call_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("calls.id"))
 
 
 class AuditEntry(Base):
