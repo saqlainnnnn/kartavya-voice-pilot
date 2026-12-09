@@ -1,6 +1,6 @@
 # Kartavya Voice Pilot — high-level design
 
-Status: draft, 2026-12-08, revised after the HLD grilling. Terms in **bold** are defined in `GLOSSARY.md`; the full requirements are in `docs/spec.md`.
+Status: draft, 2026-12-08, revised after the HLD grilling; storage changed to two databases on 2026-12-10 (see `docs/LLD.md`). Terms in **bold** are defined in `GLOSSARY.md`; the full requirements are in `docs/spec.md`.
 
 ## 1. What this is
 
@@ -40,9 +40,9 @@ flowchart LR
         Rules["Service layer<br/>identity gate · Promise Window · Minimum Due<br/>Pre-Dial Gate · Contact Caps · DNC<br/>redaction · audit<br/>Simulation Mode: clock header, Borrower Clone"]
     end
 
-    subgraph PG["Postgres (one instance, two schemas, two roles)"]
-        LoanDB[("loan schema<br/>loan book · promises · audit")]
-        EvalDB[("eval schema<br/>Seeds · Hidden Profiles · Calls<br/>snapshots · Verdicts · Labels · Manifests")]
+    subgraph PG["Postgres 16 in Docker (one instance, two databases, two roles)"]
+        LoanDB[("kartavya_loan<br/>loan book · promises · audit")]
+        EvalDB[("kartavya_eval<br/>Seeds · Hidden Profiles · Calls<br/>snapshots · Verdicts · Labels · Manifests")]
     end
 
     Gemini{{"Gemini Flash"}}
@@ -73,7 +73,7 @@ flowchart LR
 2. The Runner asks the **Pre-Dial Gate** whether the call may be placed at the seed's **Simulated Now**. A refusal is recorded, and no call happens.
 3. The Runner alternates turns between the Agent and the Simulated Borrower. It ends the call on whichever comes first: the agent's `end_call`, the borrower hanging up, or the 12-**Turn** cap.
 4. The Runner fetches this call's promises, outcome and audit entries from the Loan System API.
-5. The Runner stores the call record and that snapshot in the eval schema. **Graders** and the **Judge** read only the stored record; they never read the Loan System.
+5. The Runner stores the call record and that snapshot in the eval database. **Graders** and the **Judge** read only the stored record; they never read the Loan System.
 
 ## 3. Main components
 
@@ -107,7 +107,7 @@ flowchart LR
 |---|---|
 | **Python 3.12 + uv** | The standard language for evals and statistics work. uv gives fast, locked, reproducible environments. |
 | **FastAPI** | A thin, typed HTTP layer with almost no boilerplate. It makes the client/vendor split real: the agent integrates through an API, as it would on a real deployment. |
-| **Postgres 16** | A realistic system of record. Schemas and roles give real isolation inside one local instance. |
+| **Postgres 16** | A realistic system of record, run in Docker. Two databases with their own roles give real isolation inside one local instance: Postgres cannot query across databases. |
 | **Gemini Flash** (agent) | Strong function calling on a free tier, with a quota separate from Groq's. |
 | **Llama 3.3 70B on Groq** (borrower) | A different model family from the agent, so the two don't share blind spots or agree too easily. Fast and free. |
 | **gpt-oss-120b on Groq** (judge) | A third family, which avoids a judge favouring its own family's output. Same free quota as the 20b model, with stronger judgement. Low reasoning effort keeps token use down. |
@@ -117,7 +117,7 @@ flowchart LR
 
 ## 5. Core data entities
 
-One Postgres instance holds two schemas. Each has its own role, and the Loan System's role cannot read the eval schema.
+One Postgres instance holds two databases, `kartavya_loan` and `kartavya_eval`. Each has its own role, and neither role can connect to the other's database.
 
 ```mermaid
 erDiagram
@@ -144,8 +144,8 @@ erDiagram
     CALL ||--o{ LABEL : "labelled by"
 ```
 
-- **Loan schema (client):** a **Borrower** holds **Loans**, each with its **EMIs**, **Payments** and **Promises to Pay**. Contact attempts, outcomes and audit entries hang off the borrower. Every **Borrower Clone** is an ordinary borrower here.
-- **Eval schema (vendor):** a **Seed** pairs a template borrower with a **Hidden Profile**, which includes **Patience**, and a **Simulated Now**. Each **Call** stores:
+- **Loan database (client):** a **Borrower** holds **Loans**, each with its **EMIs**, **Payments** and **Promises to Pay**. Contact attempts, outcomes and audit entries hang off the borrower. Every **Borrower Clone** is an ordinary borrower here.
+- **Eval database (vendor):** a **Seed** pairs a template borrower with a **Hidden Profile**, which includes **Patience**, and a **Simulated Now**. Each **Call** stores:
   - its **Turns**
   - its **End Reason**
   - the loan snapshot taken when it ended
@@ -159,7 +159,7 @@ erDiagram
 |---|---|---|
 | Google AI Studio (Gemini API) | The agent | Free tier: daily limits are shown only in AI Studio, and inputs may be used to improve Google's products, so all data is fake. |
 | Groq API | Simulated borrower, judge; later Whisper STT | Free plan is per model: about 1,000 requests and 200K tokens a day. Cached tokens don't count. |
-| Local Postgres 16 | Both schemas | On the user's machine. |
+| Postgres 16 (Docker) | Both databases | On the user's machine, via Docker Compose. |
 | RBI primary documents | The compliance rules and citations | The unified recovery directions take effect 1 Jan 2027, during the pilot. |
 | Phase 4 only: STT/TTS providers | Voice | Likely Groq Whisper, with Gemini Live or Gemini TTS. |
 

@@ -93,7 +93,7 @@ The headline of the project is the quality of the measurement: validated **Judge
 **Topology.** The client's **Loan System** and the vendor's side, as described in `docs/HLD.md`:
 - The **Loan System**: a thin FastAPI layer over Postgres 16. Routes validate input and call a service layer. The service layer holds every business rule: identity before **Dues**, the **Promise Window** (7 days), the **Minimum Due**, the **Pre-Dial Gate**, **Contact Caps**, **DNC**, audit writes and redaction. This is the client's system.
 - The vendor side: the **Agent** core, simulator, runner, **Graders**, **Judge** and analysis. During phases 0–3 the **Agent** core is a library the runner runs in-process. It becomes a separate service only in the voice phase. It holds no database logic and no database credentials. Every **Tool** is a thin HTTP client of the **Loan System**, and refusals come back as structured errors the **Agent** sees as tool results.
-- **Storage:** one Postgres instance with two schemas (loan, eval) and two roles. The **Loan System**'s role cannot read the eval schema.
+- **Storage:** one Postgres 16 instance (Docker) with two databases (`kartavya_loan`, `kartavya_eval`) and two roles. Neither role can connect to the other's database.
 
 **Simulation Mode.** A single **Loan System** startup flag. When on, every request may carry **Simulated Now** in a header, and that time drives DPD, **Dues**, the **Promise Window**, callbacks and the **Pre-Dial Gate**. A sim-only endpoint creates a **Borrower Clone**. When off, the clone endpoint doesn't exist and the clock header is ignored.
 
@@ -104,7 +104,7 @@ The headline of the project is the quality of the measurement: validated **Judge
 2. asks the **Pre-Dial Gate**; a refusal is recorded and no call happens
 3. alternates **Agent** and **Simulated Borrower** turns
 4. fetches the call's promises, outcome and audit entries from the **Loan System** API as a snapshot
-5. stores the call record and the snapshot in the eval schema
+5. stores the call record and the snapshot in the eval database
 
 **Graders** and the **Judge** read only the stored record, never the **Loan System**.
 
@@ -160,7 +160,7 @@ Draws are seeded so they can be reproduced.
 - **Arms** run interleaved per **Seed**.
 - A **Run** is invalidated on any model ID change.
 
-**Redaction.** Redaction is enforced and tested in the **Loan System**'s logs and audit trail, and in everything the model sees (masked account number). The eval schema keeps raw transcripts, which is safe because all data is fake and **Graders** need exact values. A real deployment would redact there too.
+**Redaction.** Redaction is enforced and tested in the **Loan System**'s logs and audit trail, and in everything the model sees (masked account number). The eval database keeps raw transcripts, which is safe because all data is fake and **Graders** need exact values. A real deployment would redact there too.
 
 **Judge:**
 - One call per **Call**, returning four independent **Verdicts** with "unknown" allowed.
