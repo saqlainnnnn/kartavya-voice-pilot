@@ -65,7 +65,11 @@ def make_seed(loan, repo) -> Callable[..., tuple[Seed, HiddenProfile]]:
     """A Seed whose template Borrower exists in the Loan System, with its Hidden Profile."""
 
     def make(
-        seed_id: str = "s001", simulated_now: str = SIM_NOW, patience: int = 2, **overrides: Any
+        seed_id: str = "s001",
+        simulated_now: str = SIM_NOW,
+        patience: int = 2,
+        persona: str = "cooperative",
+        **overrides: Any,
     ) -> tuple[Seed, HiddenProfile]:
         runner = loan.runner(datetime.fromisoformat(simulated_now))
         template_id = runner.create_template(template_payload(**overrides))
@@ -73,13 +77,13 @@ def make_seed(loan, repo) -> Callable[..., tuple[Seed, HiddenProfile]]:
             id=seed_id,
             template_borrower_id=template_id,
             simulated_now=datetime.fromisoformat(simulated_now),
-            persona="cooperative",
+            persona=persona,
             kind="normal",
             expected_gate="allow",
         )
         profile = HiddenProfile(
             seed_id=seed_id,
-            persona="cooperative",
+            persona=persona,
             cash_date=None,
             willingness="high",
             patience=patience,

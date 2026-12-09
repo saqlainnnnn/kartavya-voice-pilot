@@ -6,6 +6,7 @@ snapshot and store everything in one transaction. An exception mid-call stores n
 """
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from kartavya.agent.core import Agent, AgentTurn, CallContext
@@ -14,11 +15,13 @@ from kartavya.agent.script import Script
 from kartavya.evaldb.repo import CallRecord, EvalRepo, RunRef, TurnRecord
 from kartavya.llm.provider import ModelProvider
 from kartavya.llm.types import Params
+from kartavya.sim import noise
 from kartavya.sim.borrower import BorrowerPlayer, BorrowerReply
 from kartavya.sim.profile import HiddenProfile, Seed
 from kartavya.tools.client import GateRefusal, LoanConnection
 
 TURN_CAP = 12  # agent turns per call (D20)
+NOISY_LINE = "noisy_line"
 
 
 def run_call(
@@ -76,6 +79,9 @@ def run_call(
             end_reason = "turn_cap"
             break
         reply = borrower.reply(turn.text)
+        if profile.persona == NOISY_LINE:
+            rng = noise.rng_for(seed.id, script.version, len(record.turns))
+            reply = replace(reply, text=noise.garble(reply.text, rng), text_clean=reply.text)
         record.turns.append(_borrower_turn(len(record.turns), reply))
         record.push_count += int(reply.agent_pushed)
         if reply.wants_to_hang_up or record.push_count > profile.patience:

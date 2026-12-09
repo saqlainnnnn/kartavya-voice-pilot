@@ -17,6 +17,7 @@ import httpx
 from pydantic import BaseModel
 
 from kartavya.llm.types import ToolCall
+from kartavya.tools.specs import argument_errors
 
 CLOCK_HEADER = "X-Simulated-Now"
 CALL_TOKEN_HEADER = "X-Call-Token"
@@ -135,9 +136,24 @@ class ToolStep(BaseModel):
     latency_ms: int = 0
 
     def envelope(self) -> str:
-        """The tool message the model sees: the Loan System's envelope, as JSON."""
-        body = {"ok": True, "data": self.data} if self.ok else {"ok": False, "error": self.error}
+        """The tool message the model sees: the Loan System's envelope, as JSON.
+
+        Record ids (`promise_id`, ...) are left out: the model never needs them, and as fresh
+        UUIDs they would make every rerun's requests differ, defeating the response cache.
+        """
+        if self.ok:
+            body = {"ok": True, "data": _without_ids(self.data)}
+        else:
+            body = {"ok": False, "error": self.error}
         return json.dumps(body, ensure_ascii=False)
+
+
+def _without_ids(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_ids(v) for k, v in value.items() if not k.endswith("_id")}
+    if isinstance(value, list):
+        return [_without_ids(item) for item in value]
+    return value
 
 
 _ROUTES: dict[str, tuple[str, str]] = {
@@ -169,6 +185,15 @@ class AgentTools:
         self._headers = {**_headers(key, simulated_now), CALL_TOKEN_HEADER: call_token}
 
     def execute(self, call: ToolCall) -> ToolStep:
+        """Run one tool call. Unknown tools and invalid arguments never reach HTTP."""
+        problem = argument_errors(call.name, call.arguments)
+        if problem is not None:
+            return ToolStep(
+                tool=call.name,
+                arguments=call.arguments,
+                ok=False,
+                error={"code": "VALIDATION_ERROR", "message": problem},
+            )
         method, path = _ROUTES[call.name]
         started = time.perf_counter()
         response = self._http.request(
