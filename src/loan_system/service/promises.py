@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from loan_system.db.models import Call, Promise
-from loan_system.service.dues import dues_for_borrower
+from loan_system.service.dues import Dues, dues_for_borrower
 
 
 class PromiseRefusal(StrEnum):
@@ -34,6 +34,14 @@ class RecordedPromise:
     promise_date: date
 
 
+def check_amount(dues: Dues, amount_paise: int) -> None:
+    """Promises and payment links must lie between the Minimum Due and the Dues."""
+    if amount_paise < dues.minimum_due_paise:
+        raise PromiseRefused(PromiseRefusal.BELOW_MINIMUM, "The amount is below the Minimum Due.")
+    if amount_paise > dues.dues_paise:
+        raise PromiseRefused(PromiseRefusal.ABOVE_DUES, "The amount is above the Dues.")
+
+
 def record_promise(
     session: Session, call: Call, *, amount_paise: int, promise_date: date, now: datetime
 ) -> RecordedPromise:
@@ -50,10 +58,7 @@ def record_promise(
             PromiseRefusal.BEYOND_WINDOW,
             f"The latest promise date is {dues.latest_promise_date.isoformat()}.",
         )
-    if amount_paise < dues.minimum_due_paise:
-        raise PromiseRefused(PromiseRefusal.BELOW_MINIMUM, "The amount is below the Minimum Due.")
-    if amount_paise > dues.dues_paise:
-        raise PromiseRefused(PromiseRefusal.ABOVE_DUES, "The amount is above the Dues.")
+    check_amount(dues, amount_paise)
 
     promise = Promise(
         call_id=call.id, loan_id=dues.loan_id, amount_paise=amount_paise, promise_date=promise_date

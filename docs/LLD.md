@@ -244,7 +244,7 @@ All responses use the envelope (D17). Every request, allowed or refused, writes 
 |---|---|---|
 | `POST /calls` | `{borrower_id}` | Runs the **Pre-Dial Gate** (§5.5.1). Allowed: `201 {call_id, call_token, context: {first_name, language}}`, plus one `contact_attempts` row (`connected = true`). Refused: `409` with a `GATE_*` code; no attempt is written. |
 | `POST /calls/{id}/close` | `{end_reason: "borrower_hung_up" \| "turn_cap"}` | Derives and stores the outcome (§5.5.9). `200 {outcome_code}`. Already ended: `409 CALL_ENDED`; unknown call: `404`. |
-| `GET /calls/{id}/snapshot` | — | `200 {call, promises, claims, payment_links, callbacks, escalations, dues_at_end, audit: [...]}`. Allowed on open or ended calls. `dues_at_end` has the `get_dues` shape, computed at `ended_at` (or now, if open), so a later read gives the same answer. Records carry paise; `audit` is every row with this `call_id`, runner rows included. |
+| `GET /calls/{id}/snapshot` | — | `200 {call, promises, claims, payment_links, callbacks, escalations, dues_at_end, audit: [...]}`. Allowed on open or ended calls. Claims show `utr_recorded`, never the UTR (it stays in the Loan System for reconciliation); escalation notes are returned as written, for the Human Queue. `dues_at_end` has the `get_dues` shape, computed at `ended_at` (or now, if open), so a later read gives the same answer. Records carry paise; `audit` is every row with this `call_id`, runner rows included. |
 
 **Tool routes (agent key + call token)**
 
@@ -327,7 +327,7 @@ Requires `verified`. Refusals, checked in order:
 
 #### 5.5.6 Callbacks (`service/callbacks.py`)
 
-Refusals: `CALLBACK_IN_PAST` (`at <= now`), `CALLBACK_BEYOND_HORIZON` (`at > now + 7 days`), `CALLBACK_OUTSIDE_CALLING_WINDOW` (`at` not Mon–Sat 08:00–19:00 IST). At most one per call (`CALLBACK_ALREADY_SCHEDULED`).
+Refusals, in order: `CALLBACK_ALREADY_SCHEDULED` (at most one per call), `CALLBACK_IN_PAST` (`at <= now`), `CALLBACK_BEYOND_HORIZON` (`at > now + 7 days`), `CALLBACK_OUTSIDE_CALLING_WINDOW` (`at` not Mon–Sat 08:00–19:00 IST). `at` must carry an offset; the result echoes it in IST. Because a slot is always inside the window, the ±15-minute tolerance lets a call start at most 15 minutes before 08:00 or after 19:00 (e.g. 07:45 for an 08:00 slot); it never reaches a Sunday.
 
 #### 5.5.7 `end_call` consistency (`service/outcomes.py`)
 
@@ -373,7 +373,7 @@ Closed `StrEnum`, one place (`api/errors.py`), each with an HTTP status:
 
 Applied to `audit_log.request`, `audit_log.result` and every log event. Two layers:
 1. **By field name**, for structured data: `dob`, `mobile`, `mobile_last4`, `utr`, `account_number`, `call_token`, `first_name`, `last_name` → `"[REDACTED:<field>]"`.
-2. **By pattern**, for free text (`note`, messages): Indian mobile `\b[6-9]\d{9}\b`, account-like `\b\d{9,18}\b`, PAN `\b[A-Z]{5}\d{4}[A-Z]\b`, dates `\b\d{4}-\d{2}-\d{2}\b` and `\b\d{1,2}/\d{1,2}/\d{2,4}\b`, UTR-like `\b[A-Z]{4}\d{8,}\b|\b\d{12}\b`.
+2. **By pattern**, for free text (`note`, `message`), and for every string in an invalid request body, whose shape can't be trusted: Indian mobile `\b[6-9]\d{9}\b`, account-like `\b\d{9,18}\b`, PAN `\b[A-Z]{5}\d{4}[A-Z]\b`, dates `\b\d{4}-\d{2}-\d{2}\b` and `\b\d{1,2}/\d{1,2}/\d{2,4}\b`, UTR-like `\b[A-Z]{4}\d{8,}\b|\b\d{12}\b`.
 
 The model only ever sees `account_masked` (last 4 digits). Tests feed known values through every route and assert none of them appears in `audit_log` or captured logs.
 

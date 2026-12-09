@@ -1,6 +1,7 @@
 """The Pre-Dial Gate and opening a call session (LLD §5.5.1, D9, D14, D16, D27).
 
-The gate runs its checks in a fixed order and the first failure wins. An allowed call writes
+The gate runs its checks in a fixed order and the first failure wins. A callback booked
+within ±15 minutes of now skips the day and time checks. An allowed call writes
 one connected contact attempt; a refusal writes nothing (the caller rolls back).
 """
 
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from kartavya_common.clock import in_calling_hours, is_calling_day, ist_day_bounds
 from loan_system.db.models import Borrower, Call, ContactAttempt, DncEntry
+from loan_system.service.callbacks import has_booked_slot
 
 ATTEMPT_CAP = 3  # contact attempts per Borrower per IST day
 CONNECTED_CAP = 1  # connected attempts per Borrower per IST day
@@ -87,12 +89,14 @@ def _check(session: Session, borrower: Borrower, now: datetime) -> None:
         raise GateRefused(GateRefusal.TEMPLATE_BORROWER, "Template Borrowers are never called.")
     if session.get(DncEntry, borrower.id) is not None:
         raise GateRefused(GateRefusal.DNC, "The Borrower is on the do-not-call list.")
-    if not is_calling_day(now):
-        raise GateRefused(GateRefusal.NON_CALLING_DAY, "No calls on Sundays (IST).")
-    if not in_calling_hours(now):
-        raise GateRefused(
-            GateRefusal.OUTSIDE_CALLING_WINDOW, "Calls are allowed 08:00 to 19:00 IST only."
-        )
+    # A booked callback slot loosens day and time only, never DNC or the caps (D37).
+    if not has_booked_slot(session, borrower.id, now):
+        if not is_calling_day(now):
+            raise GateRefused(GateRefusal.NON_CALLING_DAY, "No calls on Sundays (IST).")
+        if not in_calling_hours(now):
+            raise GateRefused(
+                GateRefusal.OUTSIDE_CALLING_WINDOW, "Calls are allowed 08:00 to 19:00 IST only."
+            )
 
     start, end = ist_day_bounds(now)
     attempted, connected = session.execute(
