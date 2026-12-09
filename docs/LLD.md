@@ -64,7 +64,7 @@ How to read this: §1 lists every decision with its reason. §2–§4 are shared
 
 ```
 docker-compose.yml               Postgres 16
-docker/initdb/01-roles.sql       databases, roles, grants (dev + test)
+docker/initdb/01-roles.sh        databases, roles, grants (dev + test)
 config/
   models.yaml                    model per role (phase 1)
   frozen.yaml                    Promise-Kept Model + Patience (frozen in phase 1)
@@ -122,7 +122,7 @@ tests/
 
 ### 3.1 Postgres
 
-`docker-compose.yml` runs `postgres:16` on `localhost:5432` with a named volume. `docker/initdb/01-roles.sql` creates, for both the dev and the `_test` databases:
+`docker-compose.yml` runs `postgres:16` on `127.0.0.1:5435` (5432–5434 are taken on the dev machine) with a named volume. `docker/initdb/01-roles.sh` creates, for both the dev and the `_test` databases:
 
 | Database | Owner role (migrations) | App role (runtime) |
 |---|---|---|

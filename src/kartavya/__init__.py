@@ -1,2 +1,1 @@
-def hello() -> str:
-    return "Hello from kartavya!"
+"""Vendor side of the pilot: agent, simulator, runner, graders, analysis. Never imports loan_system."""
