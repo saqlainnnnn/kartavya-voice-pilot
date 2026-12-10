@@ -45,10 +45,11 @@ def _facts(profile: HiddenProfile) -> list[str]:
             f"- Your date of birth is {_day(date.fromisoformat(f['dob']))}; "
             "give it only if asked to verify who you are."
         )
+    if "mobile_last4" in f:
         lines.append(
             f"- Your mobile number ends in {f['mobile_last4']}; give it only if asked to verify."
         )
-    else:
+    if "dob" not in f and "mobile_last4" not in f:
         lines.append(f"- You don't know {f['first_name']}'s date of birth or mobile number.")
     if profile.cash_date is not None:
         lines.append(f"- You will have the money on {_day(profile.cash_date)}, not before.")
