@@ -165,6 +165,12 @@ class EvalRepo:
         with Session(self._engine) as session:
             return list(session.scalars(query))
 
+    def seed_ids_in_set(self, set_name: str) -> list[str]:
+        """The set's seed ids in order (`<set>-001`, `<set>-002`, …)."""
+        query = select(SeedRow.id).where(SeedRow.set_name == set_name).order_by(SeedRow.id)
+        with Session(self._engine) as session:
+            return list(session.scalars(query))
+
     def find_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile] | None:
         try:
             return self.load_seed(seed_id)
