@@ -48,7 +48,10 @@ def seed(
     set_name: Annotated[
         str | None, typer.Option("--set", help="Generate this seed set, e.g. pilot.")
     ] = None,
-    count: Annotated[int, typer.Option(help="How many seeds in the set.")] = 30,
+    count: Annotated[
+        int,
+        typer.Option(help="How many seeds in the set (for `ab`: normal seeds, plus 6 gate seeds)."),
+    ] = 30,
     faker_seed: Annotated[int, typer.Option(help="Same value, same set.")] = 1,
     start: Annotated[
         str, typer.Option(help="First day Simulated Now may fall on (4 weeks from it).")

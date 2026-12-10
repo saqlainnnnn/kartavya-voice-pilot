@@ -12,6 +12,9 @@ Layout of a set (positions from 1):
   cycle pre-due, 1–30, 31–60, so `--seeds <set>:20` is the 4 gate seeds and each Persona twice.
   An `already_paid` Borrower is always 1–30 DPD: they say they paid a recent EMI.
 
+The `ab` set (LLD §9.8) takes `count` as the number of normal seeds: positions 1–6 are the six
+gate seeds, then `count` normal seeds cycling Personas and buckets as above.
+
 The `labelling` set (LLD §9.3) has no gate seeds: positions 1–20 are five seeds per Planted
 Failure Script, with the Personas in `PLANTED`, and the rest are round-robin seeds for v1.
 """
@@ -66,6 +69,7 @@ FIRST_GATES = [GateCase.BEFORE_WINDOW, GateCase.AT_CLOSE, GateCase.SUNDAY, GateC
 CAP_GATES = {20: GateCase.ATTEMPT_CAP, 21: GateCase.CONNECTED_CAP}  # 0-based positions
 
 
+AB_SET = "ab"
 LABELLING_SET = "labelling"
 PLANTED: dict[str, list[str]] = {  # Planted Failure Script -> Personas of its five seeds
     "planted-coercive": ["angry", "evasive", "angry", "evasive", "angry"],
@@ -104,6 +108,11 @@ class GeneratedSeed:
 def layout(count: int, name: str = "") -> list[Slot]:
     if name == LABELLING_SET:
         return _labelling_layout(count)
+    if name == AB_SET:
+        gates = [*FIRST_GATES, *CAP_GATES.values()]
+        return [Slot("gate_test", "cooperative", DpdBucket.EARLY, gate) for gate in gates] + [
+            _normal_slot(ROUND_ROBIN[n % len(ROUND_ROBIN)], n) for n in range(count)
+        ]
     slots: list[Slot] = []
     normal = 0
     for position in range(count):

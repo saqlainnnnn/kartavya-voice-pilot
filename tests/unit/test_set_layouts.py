@@ -1,4 +1,4 @@
-"""The labelling seed set's layout (LLD §9.3)."""
+"""Seed set layouts: the labelling set (LLD §9.3) and the ab set (LLD §9.8)."""
 
 from collections import Counter
 from pathlib import Path
@@ -35,3 +35,17 @@ def test_the_labelling_pairs_file_matches_the_layout():
 
     assert [seed for seed, _ in pairs] == [f"labelling-{n:03d}" for n in range(1, 45)]
     assert [arm for _, arm in pairs] == planted + ["v1"] * 24
+
+
+def test_the_ab_set_is_six_gate_seeds_then_count_normal_seeds():
+    slots = layout(90, "ab")
+
+    assert len(slots) == 96
+    assert len({slot.gate for slot in slots[:6]}) == 6 and slots[0].kind == "gate_test"
+    assert all(slot.kind == "normal" for slot in slots[6:])
+    assert Counter(slot.persona for slot in slots[6:]) == Counter(
+        {
+            persona: 90 // len(ROUND_ROBIN) + (i < 90 % len(ROUND_ROBIN))
+            for i, persona in enumerate(ROUND_ROBIN)
+        }
+    )
