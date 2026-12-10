@@ -1,0 +1,8 @@
+# Free-tier daily limits, as read in each console on the day (AI Studio, Groq).
+# Copy to a file of your own and pass it to `kartavya report pilot --limits <file>`.
+# Leave out a limit you don't know; it won't constrain the estimate.
+agent:      # the Gemini model in config/models.yaml
+  requests_per_day: 250
+borrower:   # the Groq model in config/models.yaml
+  requests_per_day: 1000
+  tokens_per_day: 200000
