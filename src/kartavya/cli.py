@@ -1,4 +1,4 @@
-"""The operator's command line (LLD §6.10, §8.5): migrate, grade, show and run.
+"""The operator's command line (LLD §6.10, §8.5, §9.5): migrate, grade, show, run and judge.
 
 `seed` and `call` need the Loan System in process, so `kartavya_demo.cli` adds them.
 """
@@ -15,6 +15,8 @@ from sqlalchemy.exc import NoResultFound
 from kartavya.evaldb.migrate import upgrade
 from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
+from kartavya.judge.batch import judge_run
+from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
 from kartavya.llm.config import MissingApiKey, ModelsConfig
 from kartavya.reports.capacity import Limits
 from kartavya.reports.pilot import PilotInputs, render_pilot
@@ -194,6 +196,48 @@ def run(
         typer.echo(f"Paused: the daily quota is used up. Resume with --resume {launch.run.id}.")
     elif summary.stopped == "invalidated":
         _fail(f"Invalidated: {summary.reason}")
+
+
+@app.command()
+def judge(
+    run: Annotated[uuid.UUID, typer.Option(help="The run whose Calls to judge.")],
+    prompt: Annotated[str, typer.Option(help="Judge prompt version, e.g. j1.")],
+    prompts_dir: Annotated[
+        Path, typer.Option(help="Where the judge prompts live.")
+    ] = DEFAULT_PROMPTS_DIR,
+) -> None:
+    """Give every Call in a run its four Verdicts; resumes where the last pass stopped."""
+    repo = _repo()
+    try:
+        repo.load_run(run)
+    except NoResultFound:
+        _fail(f"No run {run}.")
+    try:
+        loaded = Prompt.load(prompt, prompts_dir)
+        models = ModelsConfig.load()
+        provider = role_provider(models.judge, VendorSettings().provider_keys(), repo.model_cache())
+        summary = judge_run(
+            run,
+            repo=repo,
+            provider=provider,
+            prompt=loaded,
+            model_id=models.judge.model_id,
+            params=models.judge.params(),
+        )
+    except FileNotFoundError:
+        _fail(f"No judge prompt {prompt} in {prompts_dir}.")
+    except (PromptChanged, MissingApiKey) as exc:
+        _fail(str(exc))
+    typer.echo(
+        f"Judged {summary.judged} calls with {prompt}; {summary.skipped} skipped "
+        f"(already judged or no turns), {len(summary.failed)} failed."
+    )
+    for call_id, error in summary.failed:
+        typer.echo(f"  {call_id}: {error}", err=True)
+    if summary.stopped == "quota":
+        typer.echo("Stopped: the daily quota is used up. Run the same command again to resume.")
+    elif summary.stopped == "model_changed":
+        _fail(f"Stopped: {summary.reason}")
 
 
 def _fail(message: str) -> NoReturn:
