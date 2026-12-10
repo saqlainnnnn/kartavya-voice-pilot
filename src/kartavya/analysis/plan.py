@@ -55,6 +55,7 @@ class Plan(_Strict):
     arms: tuple[str, str]
     primary: Metric
     guardrail: Metric
+    judge_prompt: str  # the validated Judge prompt version whose fails count as Violations
     secondary: list[Metric]
     tests: Tests
     alpha: float = Field(gt=0, lt=1)

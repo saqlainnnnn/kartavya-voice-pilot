@@ -16,7 +16,11 @@ def test_the_committed_plan_loads_with_its_hash():
 
     assert (plan.seed_set, plan.n, plan.arms) == ("ab", 90, ("v1", "v2"))
     assert (plan.primary, plan.guardrail) == ("expected_promises_kept", "violations_per_call")
-    assert len(plan.content_hash) == 64 and plan.enforce_subset.count == 20
+    assert (
+        plan.judge_prompt == "j1"
+        and len(plan.content_hash) == 64
+        and plan.enforce_subset.count == 20
+    )
 
 
 @pytest.mark.parametrize(

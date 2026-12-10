@@ -195,3 +195,36 @@ def zero_violation_bounds(pairing: Pairing, alpha: float) -> dict[int, float]:
         if pairing.pairs and all(p[2 + side].violations == 0 for p in pairing.pairs):
             bounds[side] = zero_violation_upper(len(pairing.pairs), alpha)
     return bounds
+
+
+# --- The winner rule (plan: primary_unless_guardrail_worse) ---------------------------------
+
+
+@dataclass(frozen=True)
+class Winner:
+    arm: str
+    reason: str
+    detectable: bool  # False when the primary difference's interval includes 0
+
+
+def pick_winner(arms: tuple[str, str], primary: Comparison, guardrail: Comparison) -> Winner:
+    """The Arm with the higher primary point estimate, unless its guardrail difference has an
+    interval entirely above 0 (more Violations); then the other Arm. A tie goes to the first
+    Arm, the baseline. The rule names a winner even when the difference isn't detectable."""
+    a, b = arms
+    leader = b if primary.diff.mean > 0 else a
+    other = a if leader == b else b
+    # The leader's extra Violations per call: B − A for B, A − B for A.
+    low, high = guardrail.diff.low, guardrail.diff.high
+    worse = low > 0 if leader == b else high < 0
+    detectable = not (primary.diff.low <= 0 <= primary.diff.high)
+    if worse:
+        reason = (
+            f"{leader} leads on {primary.metric}, but its Violations per call are higher with "
+            f"an interval entirely above 0, so {other} wins."
+        )
+        return Winner(other, reason, detectable)
+    if primary.diff.mean == 0:
+        return Winner(a, f"No difference on {primary.metric}: the baseline {a} stays.", False)
+    reason = f"{leader} has the higher {primary.metric} and no clearly worse guardrail."
+    return Winner(leader, reason, detectable)

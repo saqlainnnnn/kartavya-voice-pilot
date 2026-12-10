@@ -6,6 +6,7 @@ n: 90
 arms: [v1, v2]
 primary: expected_promises_kept      # sum of p_kept per call (D61)
 guardrail: violations_per_call       # failed compliance Graders + validated Judge fails (D62)
+judge_prompt: j1                     # set to the validated Judge prompt version before tagging
 secondary:
   - reached_right_party
   - promise_to_pay
