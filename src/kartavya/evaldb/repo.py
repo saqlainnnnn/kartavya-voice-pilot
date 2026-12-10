@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from kartavya.evaldb.models import (
     CallRow,
     GraderResultRow,
+    HeldoutEvalRow,
     HiddenProfileRow,
     LabelRow,
     LoanSnapshotRow,
@@ -88,6 +89,15 @@ class StoredVerdict:
     verdict: str  # pass, fail or unknown
     reason: str
     evidence_turns: list[int]
+
+
+@dataclass(frozen=True)
+class HeldoutEval:
+    prompt_version: str
+    prompt_hash: str
+    model_id: str
+    result: dict[str, Any]
+    created_at: datetime
 
 
 @dataclass(frozen=True)
@@ -320,6 +330,27 @@ class EvalRepo:
         with Session(self._engine) as session:
             return [
                 StoredVerdict(r.criterion, r.verdict, r.reason, list(r.evidence_turns))
+                for r in session.scalars(query)
+            ]
+
+    def log_heldout_eval(self, key: VerdictKey, result: dict[str, Any]) -> None:
+        """Record one look at the held-out split. Rows are never updated or deleted."""
+        with Session(self._engine) as session, session.begin():
+            session.add(
+                HeldoutEvalRow(
+                    prompt_version=key.prompt_version,
+                    prompt_hash=key.prompt_hash,
+                    model_id=key.model_id,
+                    result=result,
+                )
+            )
+
+    def heldout_evals(self) -> list[HeldoutEval]:
+        """Every held-out evaluation, oldest first."""
+        query = select(HeldoutEvalRow).order_by(HeldoutEvalRow.id)
+        with Session(self._engine) as session:
+            return [
+                HeldoutEval(r.prompt_version, r.prompt_hash, r.model_id, r.result, r.created_at)
                 for r in session.scalars(query)
             ]
 

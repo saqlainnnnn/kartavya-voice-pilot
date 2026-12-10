@@ -52,3 +52,12 @@ def test_the_prompt_hashes_stored_under_a_version(repo, call_id):
 
     assert repo.verdict_prompt_hashes("j1") == {"hash-1"}
     assert repo.verdict_prompt_hashes("j2") == set()
+
+
+def test_every_heldout_evaluation_is_logged_in_order(repo):
+    repo.log_heldout_eval(J1, {"coercive_tone": {"kappa": 0.5}})
+    repo.log_heldout_eval(VerdictKey("j2", "hash-2", "judge-model"), {})
+
+    logged = repo.heldout_evals()
+    assert [e.prompt_version for e in logged] == ["j1", "j2"]
+    assert logged[0].result == {"coercive_tone": {"kappa": 0.5}}

@@ -196,3 +196,16 @@ class LabelRow(Base):
     round: Mapped[int] = mapped_column(primary_key=True)
     value: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class HeldoutEvalRow(Base):
+    """One row per held-out Judge evaluation, append-only (D57)."""
+
+    __tablename__ = "heldout_evals"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    prompt_version: Mapped[str]
+    prompt_hash: Mapped[str]
+    model_id: Mapped[str]
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
