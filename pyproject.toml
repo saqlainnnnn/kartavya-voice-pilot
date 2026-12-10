@@ -82,6 +82,12 @@ source_modules = ["kartavya.graders"]
 forbidden_modules = ["kartavya.tools", "kartavya.llm", "kartavya.runner"]
 
 [[tool.importlinter.contracts]]
+name = "The Judge reads only stored records, never the simulator, agent, tools or runner"
+type = "forbidden"
+source_modules = ["kartavya.judge"]
+forbidden_modules = ["kartavya.sim", "kartavya.agent", "kartavya.tools", "kartavya.runner"]
+
+[[tool.importlinter.contracts]]
 name = "Only the demo composition root imports both sides; nothing imports it"
 type = "forbidden"
 source_modules = ["kartavya", "loan_system", "kartavya_common"]
