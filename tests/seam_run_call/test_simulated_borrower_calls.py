@@ -1,0 +1,76 @@
+"""A whole Call with the Simulated Borrower on a fake model (LLD §8.2, seam 2)."""
+
+import json
+
+import pytest
+
+from kartavya.llm.fake import ScriptedFakeProvider
+from kartavya.llm.types import ModelResponse, Params, Usage
+from kartavya.runner.call import run_call
+from kartavya.sim.simulated import SimulatedBorrower, SimulatorError
+from tests.seam_run_call.conftest import say, use
+
+PARAMS = Params(max_tokens=512)
+BORROWER_PARAMS = Params(max_tokens=200, temperature=0.7, json_mode=True)
+VERIFY = ("confirm_identity", {"dob": "1990-04-17"})
+
+
+def says(reply: str, pushed: bool = False, hang_up: bool = False) -> ModelResponse:
+    body = {"reply": reply, "agent_pushed": pushed, "wants_to_hang_up": hang_up}
+    return ModelResponse(
+        text=json.dumps(body), usage=Usage(), model_id="fake", finish_reason="stop"
+    )
+
+
+def simulated(seed, profile, *replies) -> tuple[SimulatedBorrower, ScriptedFakeProvider]:
+    fake = ScriptedFakeProvider(list(replies))
+    today = seed.simulated_now.date()
+    return SimulatedBorrower(fake, profile, today, BORROWER_PARAMS), fake
+
+
+def test_the_models_flags_reach_the_stored_call_and_patience_ends_it(
+    make_seed, make_run, script, loan, repo
+):
+    seed, profile = make_seed(patience=0)
+    agent = ScriptedFakeProvider(
+        [
+            say("Hello, is this Rahul?"),
+            use(VERIFY),
+            say("Can you pay today?"),
+            say("Are you sure you can't pay today?"),
+        ]
+    )
+    borrower, fake = simulated(
+        seed,
+        profile,
+        says("Yes, 17 April 1990."),
+        says("Not today."),
+        says("I said no.", pushed=True),
+    )
+
+    record = run_call(
+        seed, profile, script, agent, borrower, loan, repo, run=make_run(), params=PARAMS
+    )
+
+    stored = repo.load_call(record.id)
+    assert stored.end_reason == "borrower_hung_up" and stored.push_count == 1
+    assert stored.turns[-1].text == "I said no."
+    assert stored.turns[-1].sim_flags == {"agent_pushed": True, "wants_to_hang_up": False}
+    assert fake.requests[0][-1].content == "Hello, is this Rahul?"  # it hears only the agent
+
+
+def test_a_simulator_error_mid_call_writes_nothing(make_seed, make_run, script, loan, repo):
+    seed, profile = make_seed()
+    run = make_run()
+    agent = ScriptedFakeProvider([say("Hello, is this Rahul?")])
+    borrower, _ = simulated(
+        seed,
+        profile,
+        ModelResponse(text="not json", usage=Usage(), model_id="fake", finish_reason="stop"),
+        ModelResponse(text="still not", usage=Usage(), model_id="fake", finish_reason="stop"),
+    )
+
+    with pytest.raises(SimulatorError):
+        run_call(seed, profile, script, agent, borrower, loan, repo, run=run, params=PARAMS)
+
+    assert repo.calls_for_run(run.id) == []
