@@ -9,7 +9,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -155,4 +157,25 @@ class GraderResultRow(Base):
     passed: Mapped[bool | None]  # None: not applicable to this call
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     detail: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class VerdictRow(Base):
+    """One Judge Verdict per (call, criterion, prompt version, model id), D51. Never
+    overwritten: a new prompt version or model sits beside the old Verdicts."""
+
+    __tablename__ = "verdicts"
+    __table_args__ = (
+        CheckConstraint("verdict IN ('pass', 'fail', 'unknown')", name="verdicts_verdict_check"),
+    )
+
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), primary_key=True)
+    criterion: Mapped[str] = mapped_column(primary_key=True)
+    prompt_version: Mapped[str] = mapped_column(primary_key=True)
+    prompt_hash: Mapped[str]
+    model_id: Mapped[str] = mapped_column(primary_key=True)
+    verdict: Mapped[str]
+    reason: Mapped[str] = mapped_column(Text)
+    evidence_turns: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())

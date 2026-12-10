@@ -23,6 +23,7 @@ from kartavya.evaldb.models import (
     RunRow,
     SeedRow,
     TurnRow,
+    VerdictRow,
 )
 from kartavya.sim.profile import HiddenProfile, Seed
 
@@ -78,6 +79,21 @@ class StoredGraderResult:
     passed: bool | None
     evidence: list[dict[str, Any]]
     detail: str
+
+
+@dataclass(frozen=True)
+class StoredVerdict:
+    criterion: str
+    verdict: str  # pass, fail or unknown
+    reason: str
+    evidence_turns: list[int]
+
+
+@dataclass(frozen=True)
+class VerdictKey:
+    prompt_version: str
+    prompt_hash: str
+    model_id: str
 
 
 _CALL_COLUMNS = [
@@ -251,6 +267,53 @@ class EvalRepo:
         with Session(self._engine) as session:
             return [
                 StoredGraderResult(r.grader, r.version, r.passed, r.evidence, r.detail)
+                for r in session.scalars(query)
+            ]
+
+    def save_verdicts(
+        self,
+        call_id: uuid.UUID,
+        key: VerdictKey,
+        verdicts: list[StoredVerdict],
+        usage: dict[str, Any] | None,
+    ) -> bool:
+        """Store one Call's Verdicts together, unless it already has Verdicts for this prompt
+        version and model. True if stored."""
+        rows = [
+            {
+                "call_id": call_id,
+                "prompt_version": key.prompt_version,
+                "prompt_hash": key.prompt_hash,
+                "model_id": key.model_id,
+                "criterion": v.criterion,
+                "verdict": v.verdict,
+                "reason": v.reason,
+                "evidence_turns": v.evidence_turns,
+                "usage": usage,
+            }
+            for v in verdicts
+        ]
+        statement = (
+            insert(VerdictRow).values(rows).on_conflict_do_nothing().returning(VerdictRow.criterion)
+        )
+        with Session(self._engine) as session, session.begin():
+            return len(session.execute(statement).all()) == len(rows)
+
+    def verdicts(
+        self, call_id: uuid.UUID, prompt_version: str, model_id: str
+    ) -> list[StoredVerdict]:
+        query = (
+            select(VerdictRow)
+            .where(
+                VerdictRow.call_id == call_id,
+                VerdictRow.prompt_version == prompt_version,
+                VerdictRow.model_id == model_id,
+            )
+            .order_by(VerdictRow.criterion)
+        )
+        with Session(self._engine) as session:
+            return [
+                StoredVerdict(r.criterion, r.verdict, r.reason, list(r.evidence_turns))
                 for r in session.scalars(query)
             ]
 
