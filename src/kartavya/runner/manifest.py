@@ -64,3 +64,21 @@ def _git(root: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=root, check=True, capture_output=True, text=True
     ).stdout.strip()
+
+
+def tag_state(root: Path, tag: str, sha: str) -> tuple[str | None, bool]:
+    """(the tag's commit, whether it is an ancestor of `sha`), or (None, False) if no tag."""
+    try:
+        tagged = _git(root, "rev-parse", f"{tag}^{{commit}}")
+    except subprocess.CalledProcessError:
+        return None, False
+    before = (
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", tagged, sha],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    )
+    return tagged, before

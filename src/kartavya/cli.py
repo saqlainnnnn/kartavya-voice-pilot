@@ -16,6 +16,8 @@ from kartavya.evaldb.migrate import upgrade
 from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.llm.config import MissingApiKey, ModelsConfig
+from kartavya.reports.capacity import Limits
+from kartavya.reports.pilot import PilotInputs, render_pilot
 from kartavya.runner.launch import (
     LaunchError,
     new_run,
@@ -23,7 +25,7 @@ from kartavya.runner.launch import (
     role_provider,
     simulated_borrowers,
 )
-from kartavya.runner.manifest import DirtyWorkingTree
+from kartavya.runner.manifest import DirtyWorkingTree, tag_state
 from kartavya.runner.run import execute_run
 from kartavya.seeds.select import SeedSelectionError
 from kartavya.served import LoanSystemUnavailable, served_loan_connection
@@ -184,3 +186,41 @@ def run(
 def _fail(message: str) -> NoReturn:
     typer.echo(message, err=True)
     raise typer.Exit(2)
+
+
+report_app = typer.Typer(help="Reports over stored Runs.")
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("pilot")
+def report_pilot(
+    run: Annotated[uuid.UUID, typer.Option(help="The pilot run.")],
+    limits: Annotated[
+        Path, typer.Option(help="Free-tier limits (see config/limits.example.yaml).")
+    ],
+    days: Annotated[float, typer.Option(help="Days you'll spend on phase 2 runs.")] = 14,
+    out_dir: Annotated[Path, typer.Option(help="Reports go in <out-dir>/<run id>/.")] = Path(
+        "runs"
+    ),
+) -> None:
+    """Write the pilot report: cost per call, the phase 2 budget, grader rates, outcomes."""
+    repo = _repo()
+    try:
+        run_ref, manifest, status = repo.load_run(run)
+    except NoResultFound:
+        _fail(f"No run {run}.")
+    calls = []
+    for call_id in repo.calls_for_run(run):
+        call = repo.load_call(call_id)
+        _, profile = repo.load_seed(call.seed_id)
+        calls.append((call, profile, repo.grader_results(call_id)))
+    freeze = tag_state(Path.cwd(), "freeze-pilot", manifest.get("git_sha", "HEAD"))
+    text = render_pilot(
+        PilotInputs(
+            run_ref.name, str(run), status, manifest, freeze, calls, Limits.load(limits), days
+        )
+    )
+    path = out_dir / str(run) / "pilot.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    typer.echo(f"Wrote {path}")
