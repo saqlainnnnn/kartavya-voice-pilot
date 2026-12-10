@@ -58,7 +58,9 @@ class HiddenProfileRow(Base):
 class RunRow(Base):
     __tablename__ = "runs"
     __table_args__ = (
-        CheckConstraint("kind IN ('counted', 'dev', 'manual')"),
+        CheckConstraint(
+            "kind IN ('counted', 'dev', 'manual', 'labelling')", name="runs_kind_check"
+        ),
         CheckConstraint("status IN ('running', 'paused_quota', 'completed', 'invalidated')"),
     )
 

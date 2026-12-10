@@ -27,10 +27,10 @@ def scripts_dir(tmp_path) -> Path:
 def launch(loan, repo, scripts_dir):
     frozen = Frozen.load(REPO / "config" / "frozen.yaml").seeds
     store_set(generate_set("pilot", 6, 1, frozen), loan, repo)
-    return lambda name="pilot-dev": new_run(
+    return lambda name="pilot-dev", kind="dev": new_run(
         repo,
         name=name,
-        kind="dev",
+        kind=kind,
         seeds="pilot:5",
         arms=["v1"],
         grounding_mode="log_only",
@@ -47,6 +47,12 @@ def test_a_new_run_records_its_manifest(launch, repo):
     assert status == "running" and started.seed_ids == manifest["seeds"]
     assert manifest["seeds"] == [f"pilot-00{i}" for i in range(1, 6)]
     assert manifest["scripts"] == {"v1": started.arms[0].content_hash}
+
+
+def test_a_labelling_run_is_its_own_kind(launch, repo):
+    started = launch("labelling", kind="labelling")
+
+    assert repo.load_run(started.run.id)[0].kind == "labelling"
 
 
 def test_a_name_can_be_used_once(launch):

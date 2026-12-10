@@ -122,7 +122,7 @@ def run(
     name: Annotated[str | None, typer.Option(help="A new run's unique name.")] = None,
     seeds: Annotated[str | None, typer.Option(help="<set>:<n>, e.g. pilot:20.")] = None,
     arms: Annotated[str, typer.Option(help="Script versions, comma-separated.")] = "v1",
-    kind: Annotated[str, typer.Option(help="counted (clean tree only) or dev.")] = "dev",
+    kind: Annotated[str, typer.Option(help="counted (clean tree only), dev or labelling.")] = "dev",
     resume: Annotated[uuid.UUID | None, typer.Option(help="Resume this run.")] = None,
     enforce: Annotated[bool, typer.Option("--enforce", help="Grounding in Enforce Mode.")] = False,
     scripts_dir: Annotated[
@@ -130,8 +130,12 @@ def run(
     ] = DEFAULT_SCRIPTS_DIR,
 ) -> None:
     """Run Calls with the real agent and Simulated Borrower against the served Loan System."""
-    if resume is None and (name is None or seeds is None or kind not in ("counted", "dev")):
-        _fail("A new run needs --name, --seeds and --kind counted|dev (or --resume <run id>).")
+    if resume is None and (
+        name is None or seeds is None or kind not in ("counted", "dev", "labelling")
+    ):
+        _fail(
+            "A new run needs --name, --seeds and --kind counted|dev|labelling (or --resume <run id>)."
+        )
     settings, repo = VendorSettings(), _repo()
     try:
         models = ModelsConfig.load()
