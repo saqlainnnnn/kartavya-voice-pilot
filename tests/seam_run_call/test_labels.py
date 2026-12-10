@@ -1,11 +1,17 @@
 """Storing human Labels (LLD §9.2, D54, D58): per call, criterion and round."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from typer.testing import CliRunner
 
-from kartavya.labelling.session import label_calls, labelling_order
+from kartavya.labelling.session import (
+    label_calls,
+    labelling_order,
+    relabel_sample,
+    round_two_refusal,
+)
 from kartavya.labelling.split import load_split
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import Params
@@ -112,3 +118,20 @@ def test_the_labelling_order_is_fixed_and_shuffled():
     ids = [uuid.UUID(int=i) for i in range(1, 21)]
 
     assert labelling_order(ids) == labelling_order(list(reversed(ids))) != ids
+
+
+def test_round_two_relabels_a_fixed_fifteen():
+    ids = [uuid.UUID(int=i) for i in range(1, 61)]
+    sample = relabel_sample(ids)
+
+    assert len(sample) == 15 and set(sample) <= set(ids)
+    assert sample == relabel_sample(list(reversed(ids)))
+
+
+def test_round_two_waits_for_a_finished_round_one_and_seven_days(repo, call_id):
+    assert "isn't finished" in round_two_refusal([call_id], repo, datetime.now(UTC))
+    label_calls([call_id], 1, repo=repo, read=scripted(["p", "n", "p", "p"]))
+    last = repo.last_label_at(1)
+
+    assert "7 days" in round_two_refusal([call_id], repo, last + timedelta(days=6))
+    assert round_two_refusal([call_id], repo, last + timedelta(days=7)) is None

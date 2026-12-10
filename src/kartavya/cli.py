@@ -6,6 +6,7 @@ and label.
 
 import json
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -18,7 +19,12 @@ from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
-from kartavya.labelling.session import label_calls, labelling_order
+from kartavya.labelling.session import (
+    label_calls,
+    labelling_order,
+    relabel_sample,
+    round_two_refusal,
+)
 from kartavya.labelling.split import (
     DEFAULT_SPLIT,
     SplitExists,
@@ -280,17 +286,26 @@ def label_split(
 
 @app.command()
 def label(
-    round_: Annotated[int, typer.Option("--round", help="1: first pass.")] = 1,
+    round_: Annotated[
+        int, typer.Option("--round", help="1: first pass; 2: blind relabel of 15, a week on.")
+    ] = 1,
     split: Annotated[Path, typer.Option(help="The frozen Label split.")] = DEFAULT_SPLIT,
 ) -> None:
     """Label the split calls blind, p / f / n per criterion; q stops, running again resumes."""
-    if round_ != 1:
-        _fail("Only --round 1 is available.")
+    if round_ not in (1, 2):
+        _fail("--round is 1 or 2.")
     if not split.exists():
         _fail(f"No {split}: draw it with `kartavya label-split` first.")
     frozen = load_split(split)
-    order = labelling_order(frozen.tuning + frozen.heldout)
-    summary = label_calls(order, round_, repo=_repo(), read=input, show=typer.echo)
+    calls, repo = frozen.tuning + frozen.heldout, _repo()
+    if round_ == 1:
+        order = labelling_order(calls)
+    else:
+        refusal = round_two_refusal(calls, repo, datetime.now(UTC))
+        if refusal:
+            _fail(refusal)
+        order = relabel_sample(calls)
+    summary = label_calls(order, round_, repo=repo, read=input, show=typer.echo)
     if summary.quit:
         typer.echo(f"Stopped with {summary.calls_left} calls left; run again to resume.")
     else:
