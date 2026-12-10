@@ -129,7 +129,10 @@ def test_a_resume_refuses_a_changed_script_or_a_finished_run(launch, repo, scrip
         resume_run(repo, started.run.id, scripts_dir)
 
 
-def test_the_command_refuses_an_incomplete_new_run():
-    result = CliRunner().invoke(app, ["run", "--name", "x"])
+@pytest.mark.parametrize(
+    "args", [["--name", "x"], ["--name", "x", "--seeds", "pilot:4", "--pairs", "p.yaml"]]
+)
+def test_the_command_needs_one_of_seeds_or_pairs(args):
+    result = CliRunner().invoke(app, ["run", *args])
 
-    assert result.exit_code == 2 and "--seeds" in result.output
+    assert result.exit_code == 2 and "--seeds or --pairs" in result.output

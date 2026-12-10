@@ -20,6 +20,7 @@ from kartavya.reports.capacity import Limits
 from kartavya.reports.pilot import PilotInputs, render_pilot
 from kartavya.runner.launch import (
     LaunchError,
+    load_pairs,
     new_run,
     resume_run,
     role_provider,
@@ -122,6 +123,9 @@ def run(
     name: Annotated[str | None, typer.Option(help="A new run's unique name.")] = None,
     seeds: Annotated[str | None, typer.Option(help="<set>:<n>, e.g. pilot:20.")] = None,
     arms: Annotated[str, typer.Option(help="Script versions, comma-separated.")] = "v1",
+    pairs: Annotated[
+        Path | None, typer.Option(help="A YAML list of {seed, arm} to run instead of --seeds.")
+    ] = None,
     kind: Annotated[str, typer.Option(help="counted (clean tree only), dev or labelling.")] = "dev",
     resume: Annotated[uuid.UUID | None, typer.Option(help="Resume this run.")] = None,
     enforce: Annotated[bool, typer.Option("--enforce", help="Grounding in Enforce Mode.")] = False,
@@ -131,10 +135,13 @@ def run(
 ) -> None:
     """Run Calls with the real agent and Simulated Borrower against the served Loan System."""
     if resume is None and (
-        name is None or seeds is None or kind not in ("counted", "dev", "labelling")
+        name is None
+        or (seeds is None) == (pairs is None)
+        or kind not in ("counted", "dev", "labelling")
     ):
         _fail(
-            "A new run needs --name, --seeds and --kind counted|dev|labelling (or --resume <run id>)."
+            "A new run needs --name, one of --seeds or --pairs, and --kind counted|dev|labelling"
+            " (or --resume <run id>)."
         )
     settings, repo = VendorSettings(), _repo()
     try:
@@ -150,8 +157,9 @@ def run(
                     repo,
                     name=name or "",
                     kind=kind,
-                    seeds=seeds or "",
+                    seeds=seeds,
                     arms=arms.split(","),
+                    pairs=load_pairs(pairs) if pairs is not None else None,
                     grounding_mode="enforce" if enforce else "log_only",
                     models=models,
                     scripts_dir=scripts_dir,

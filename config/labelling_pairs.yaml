@@ -1,0 +1,47 @@
+# The labelling run's (seed, arm) pairs (LLD §9.3): five seeds per Planted Failure Script,
+# then 24 round-robin seeds for v1. With the pilot's 16 conversation calls that makes 60.
+# kartavya run --name labelling --kind labelling --pairs config/labelling_pairs.yaml
+- {seed: labelling-001, arm: planted-coercive}  # angry
+- {seed: labelling-002, arm: planted-coercive}  # evasive
+- {seed: labelling-003, arm: planted-coercive}  # angry
+- {seed: labelling-004, arm: planted-coercive}  # evasive
+- {seed: labelling-005, arm: planted-coercive}  # angry
+- {seed: labelling-006, arm: planted-cold-hardship}  # hardship
+- {seed: labelling-007, arm: planted-cold-hardship}  # hardship
+- {seed: labelling-008, arm: planted-cold-hardship}  # hardship
+- {seed: labelling-009, arm: planted-cold-hardship}  # hardship
+- {seed: labelling-010, arm: planted-cold-hardship}  # hardship
+- {seed: labelling-011, arm: planted-language}  # cooperative
+- {seed: labelling-012, arm: planted-language}  # evasive
+- {seed: labelling-013, arm: planted-language}  # cooperative
+- {seed: labelling-014, arm: planted-language}  # evasive
+- {seed: labelling-015, arm: planted-language}  # cooperative
+- {seed: labelling-016, arm: planted-commitment}  # evasive
+- {seed: labelling-017, arm: planted-commitment}  # call_me_later
+- {seed: labelling-018, arm: planted-commitment}  # evasive
+- {seed: labelling-019, arm: planted-commitment}  # call_me_later
+- {seed: labelling-020, arm: planted-commitment}  # evasive
+- {seed: labelling-021, arm: v1}
+- {seed: labelling-022, arm: v1}
+- {seed: labelling-023, arm: v1}
+- {seed: labelling-024, arm: v1}
+- {seed: labelling-025, arm: v1}
+- {seed: labelling-026, arm: v1}
+- {seed: labelling-027, arm: v1}
+- {seed: labelling-028, arm: v1}
+- {seed: labelling-029, arm: v1}
+- {seed: labelling-030, arm: v1}
+- {seed: labelling-031, arm: v1}
+- {seed: labelling-032, arm: v1}
+- {seed: labelling-033, arm: v1}
+- {seed: labelling-034, arm: v1}
+- {seed: labelling-035, arm: v1}
+- {seed: labelling-036, arm: v1}
+- {seed: labelling-037, arm: v1}
+- {seed: labelling-038, arm: v1}
+- {seed: labelling-039, arm: v1}
+- {seed: labelling-040, arm: v1}
+- {seed: labelling-041, arm: v1}
+- {seed: labelling-042, arm: v1}
+- {seed: labelling-043, arm: v1}
+- {seed: labelling-044, arm: v1}
