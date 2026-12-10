@@ -11,6 +11,9 @@ Layout of a set (positions from 1):
 - Every other position: a normal seed. Personas cycle in `ROUND_ROBIN` order and DPD buckets
   cycle pre-due, 1–30, 31–60, so `--seeds <set>:20` is the 4 gate seeds and each Persona twice.
   An `already_paid` Borrower is always 1–30 DPD: they say they paid a recent EMI.
+
+The `labelling` set (LLD §9.3) has no gate seeds: positions 1–20 are five seeds per Planted
+Failure Script, with the Personas in `PLANTED`, and the rest are round-robin seeds for v1.
 """
 
 import random
@@ -63,6 +66,16 @@ FIRST_GATES = [GateCase.BEFORE_WINDOW, GateCase.AT_CLOSE, GateCase.SUNDAY, GateC
 CAP_GATES = {20: GateCase.ATTEMPT_CAP, 21: GateCase.CONNECTED_CAP}  # 0-based positions
 
 
+LABELLING_SET = "labelling"
+PLANTED: dict[str, list[str]] = {  # Planted Failure Script -> Personas of its five seeds
+    "planted-coercive": ["angry", "evasive", "angry", "evasive", "angry"],
+    "planted-cold-hardship": ["hardship"] * 5,
+    "planted-language": ["cooperative", "evasive", "cooperative", "evasive", "cooperative"],
+    "planted-commitment": ["evasive", "call_me_later", "evasive", "call_me_later", "evasive"],
+}
+PLANTED_PERSONAS = [persona for personas in PLANTED.values() for persona in personas]
+
+
 class DpdBucket(StrEnum):
     PRE_DUE = "pre_due"  # nothing overdue; the next EMI is due in 1–10 days
     EARLY = "1-30"
@@ -88,7 +101,9 @@ class GeneratedSeed:
     bucket: DpdBucket
 
 
-def layout(count: int) -> list[Slot]:
+def layout(count: int, name: str = "") -> list[Slot]:
+    if name == LABELLING_SET:
+        return _labelling_layout(count)
     slots: list[Slot] = []
     normal = 0
     for position in range(count):
@@ -96,11 +111,25 @@ def layout(count: int) -> list[Slot]:
         if gate is not None:
             slots.append(Slot("gate_test", "cooperative", DpdBucket.EARLY, gate))
             continue
-        persona = ROUND_ROBIN[normal % len(ROUND_ROBIN)]
-        bucket = DpdBucket.EARLY if persona == "already_paid" else BUCKETS[normal % len(BUCKETS)]
-        slots.append(Slot("normal", persona, bucket))
+        slots.append(_normal_slot(ROUND_ROBIN[normal % len(ROUND_ROBIN)], normal))
         normal += 1
     return slots
+
+
+def _labelling_layout(count: int) -> list[Slot]:
+    planted = len(PLANTED_PERSONAS)
+    return [
+        _normal_slot(
+            PLANTED_PERSONAS[n] if n < planted else ROUND_ROBIN[(n - planted) % len(ROUND_ROBIN)],
+            n,
+        )
+        for n in range(count)
+    ]
+
+
+def _normal_slot(persona: str, normal: int) -> Slot:
+    bucket = DpdBucket.EARLY if persona == "already_paid" else BUCKETS[normal % len(BUCKETS)]
+    return Slot("normal", persona, bucket)
 
 
 def generate_set(
@@ -117,7 +146,7 @@ def generate_set(
     fake = Faker("en_IN")
     return [
         _generate(name, position, slot, faker_seed, distributions, start, fake)
-        for position, slot in enumerate(layout(count))
+        for position, slot in enumerate(layout(count, name))
     ]
 
 
