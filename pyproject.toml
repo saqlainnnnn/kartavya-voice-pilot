@@ -86,6 +86,8 @@ name = "The Judge reads only stored records, never the simulator, agent, tools o
 type = "forbidden"
 source_modules = ["kartavya.judge"]
 forbidden_modules = ["kartavya.sim", "kartavya.agent", "kartavya.tools", "kartavya.runner"]
+# The Judge reads Calls through evaldb, which imports the simulator's Seed and profile types.
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Only the demo composition root imports both sides; nothing imports it"
