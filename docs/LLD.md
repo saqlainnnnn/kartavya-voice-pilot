@@ -765,7 +765,7 @@ Manifest JSON: run id, name, kind, created_at, git SHA, dirty flag, `uv.lock` ha
 
 `config/frozen.yaml` holds the **Promise-Kept Model** parameters (0.20 / 0.90 / 0.60, push factor 0.85), the Patience distribution per persona, and the Cash Date and Willingness distributions. It is committed and tagged `freeze-pilot` **before** the Pilot Run; the pilot report quotes the tag.
 
-`kartavya/promise_kept.py`: `p_kept(promise_date, cash_date, willingness, pushes_before_promise, params) -> float` and `draw_kept(call, rng) -> bool`, with the RNG seeded by `(seed_id, arm)`. Implemented and tested in phase 1; first used in phase 2 analysis.
+`kartavya/promise_kept.py`: `p_kept(promise_date, cash_date, willingness, pushes_before_promise, params) -> float`, the rule; `kept_probability(call, profile, params) -> float | None`, the rule applied to a stored call (the promise date from its successful `record_promise`, the Pushes from the Borrower's `agent_pushed` flags before that turn; None without a promise); and `draw_kept(call, profile, params) -> bool | None`, one draw with an RNG seeded by `(seed_id, arm)`. The parameters are `promise_kept` in `config/frozen.yaml`. Implemented and tested in phase 1; first used in phase 2 analysis (the expected value `kept_probability` is the A/B's primary metric, D61).
 
 ### 8.7 Hand-run calls
 
