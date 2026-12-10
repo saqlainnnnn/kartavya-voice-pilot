@@ -299,6 +299,11 @@ class EvalRepo:
         with Session(self._engine) as session, session.begin():
             return len(session.execute(statement).all()) == len(rows)
 
+    def verdict_prompt_hashes(self, prompt_version: str) -> set[str]:
+        query = select(VerdictRow.prompt_hash).where(VerdictRow.prompt_version == prompt_version)
+        with Session(self._engine) as session:
+            return set(session.scalars(query.distinct()))
+
     def verdicts(
         self, call_id: uuid.UUID, prompt_version: str, model_id: str
     ) -> list[StoredVerdict]:

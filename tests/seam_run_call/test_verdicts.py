@@ -45,3 +45,10 @@ def test_a_new_prompt_version_sits_beside_the_old_one(repo, call_id):
 
     assert repo.verdicts(call_id, "j1", "judge-model") == [PASS]
     assert repo.verdicts(call_id, "j2", "judge-model") == [FAIL]
+
+
+def test_the_prompt_hashes_stored_under_a_version(repo, call_id):
+    repo.save_verdicts(call_id, J1, [PASS], None)
+
+    assert repo.verdict_prompt_hashes("j1") == {"hash-1"}
+    assert repo.verdict_prompt_hashes("j2") == set()
