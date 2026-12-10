@@ -148,6 +148,16 @@ class EvalRepo:
             session.flush()
             return RunRef(run.id, run.name, run.kind)
 
+    def load_run(self, run_id: uuid.UUID) -> tuple[RunRef, dict[str, Any], str]:
+        """The run, its manifest and its status."""
+        with Session(self._engine) as session:
+            run = session.get_one(RunRow, run_id)
+            return RunRef(run.id, run.name, run.kind), run.manifest, run.status
+
+    def run_name_taken(self, name: str) -> bool:
+        with Session(self._engine) as session:
+            return session.scalar(select(RunRow.id).where(RunRow.name == name)) is not None
+
     def save_call(self, record: CallRecord) -> None:
         """The call, its turns and its snapshot, in one transaction."""
         with Session(self._engine) as session, session.begin():
