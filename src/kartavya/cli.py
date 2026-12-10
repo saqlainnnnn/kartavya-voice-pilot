@@ -1,4 +1,5 @@
-"""The operator's command line (LLD §6.10, §8.5, §9.5): migrate, grade, show, run and judge.
+"""The operator's command line (LLD §6.10, §8.5, §9.5): migrate, grade, show, run, judge
+and label.
 
 `seed` and `call` need the Loan System in process, so `kartavya_demo.cli` adds them.
 """
@@ -17,6 +18,7 @@ from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
+from kartavya.labelling.split import DEFAULT_SPLIT, SplitExists, draw_split, write_split
 from kartavya.llm.config import MissingApiKey, ModelsConfig
 from kartavya.reports.capacity import Limits
 from kartavya.reports.pilot import PilotInputs, render_pilot
@@ -238,6 +240,35 @@ def judge(
         typer.echo("Stopped: the daily quota is used up. Run the same command again to resume.")
     elif summary.stopped == "model_changed":
         _fail(f"Stopped: {summary.reason}")
+
+
+@app.command("label-split")
+def label_split(
+    run: Annotated[list[uuid.UUID], typer.Option(help="A run whose calls to split; repeat it.")],
+    rng_seed: Annotated[int, typer.Option(help="Seed for the shuffle.")] = 1,
+    out: Annotated[Path, typer.Option(help="Where the split goes.")] = DEFAULT_SPLIT,
+) -> None:
+    """Draw the frozen 30/30 Label split of the given runs' calls (never redrawn)."""
+    repo = _repo()
+    calls = []
+    for run_id in run:
+        try:
+            repo.load_run(run_id)
+        except NoResultFound:
+            _fail(f"No run {run_id}.")
+        for call_id in repo.calls_for_run(run_id):
+            call = repo.load_call(call_id)
+            if call.turns:  # gate-refused calls have nothing to label
+                calls.append((call_id, call.arm))
+    split = draw_split(calls, rng_seed)
+    try:
+        write_split(split, out)
+    except SplitExists as exc:
+        _fail(str(exc))
+    typer.echo(
+        f"Wrote {out}: {len(split.tuning)} tuning, {len(split.heldout)} held-out calls. "
+        "Commit it before any judge prompt work."
+    )
 
 
 def _fail(message: str) -> NoReturn:
