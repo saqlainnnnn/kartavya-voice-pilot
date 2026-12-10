@@ -14,8 +14,10 @@ import typer
 from sqlalchemy import create_engine
 from sqlalchemy.exc import NoResultFound
 
+from kartavya.analysis.plan import Plan
 from kartavya.evaldb.migrate import upgrade
 from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult, VerdictKey
+from kartavya.frozen import Frozen
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
@@ -37,6 +39,8 @@ from kartavya.labelling.split import (
     write_split,
 )
 from kartavya.llm.config import MissingApiKey, ModelsConfig
+from kartavya.reports.ab import render_ab
+from kartavya.reports.ab_inputs import ab_inputs
 from kartavya.reports.capacity import Limits
 from kartavya.reports.judge import render_judge
 from kartavya.reports.pilot import PilotInputs, render_pilot
@@ -511,3 +515,43 @@ def report_sim(
         if criterion == "persona_fidelity" and call_id in ids
     }
     typer.echo(render_sim(SimInputs(calls, checks, spot)), nl=False)
+
+
+@report_app.command("ab")
+def report_ab(
+    run: Annotated[uuid.UUID, typer.Option(help="The A/B run.")],
+    scripts_dir: Annotated[
+        Path, typer.Option(help="Where the Scripts live.")
+    ] = DEFAULT_SCRIPTS_DIR,
+    out_dir: Annotated[Path, typer.Option(help="Reports go in <out-dir>/<run id>/.")] = Path(
+        "runs"
+    ),
+) -> None:
+    """Write the A/B report: per-Arm and paired metrics, the winner, the Script diff."""
+    repo = _repo()
+    try:
+        ref, manifest, _ = repo.load_run(run)
+        check_metric_run(ref.name, ref.kind)
+    except NoResultFound:
+        _fail(f"No run {run}.")
+    except NotAMetricRun as exc:
+        _fail(str(exc))
+    if not manifest.get("plan"):
+        _fail(f"Run {ref.name} wasn't started under a frozen plan (--plan, --plan-tag).")
+    plan = Plan.load(Path(manifest["plan"]["path"]))
+    if plan.content_hash != manifest["plan"]["hash"]:
+        _fail(f"{manifest['plan']['path']} changed since run {ref.name} started.")
+    text = render_ab(
+        ab_inputs(
+            repo,
+            ref,
+            plan,
+            ModelsConfig.load().judge.model_id,
+            Frozen.load().promise_kept,
+            scripts_dir,
+        )
+    )
+    path = out_dir / str(run) / "ab.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    typer.echo(f"Wrote {path}")
