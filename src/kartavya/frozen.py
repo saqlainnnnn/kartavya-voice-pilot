@@ -2,14 +2,17 @@
 
 import math
 from pathlib import Path
+from typing import Annotated
 
 import yaml
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kartavya.sim.personas import PERSONAS, CashTiming
 
 DEFAULT_PATH = Path("config/frozen.yaml")
 SAMPLED = [name for name in PERSONAS if name != "noisy_line"]
+
+Probability = Annotated[float, Field(ge=0, le=1)]
 
 
 class SeedDistributions(BaseModel):
@@ -39,9 +42,19 @@ class SeedDistributions(BaseModel):
         return self
 
 
+class PromiseKeptParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    before_cash_date: Probability
+    high_willingness: Probability
+    low_willingness: Probability
+    push_factor: Probability
+
+
 class Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    promise_kept: PromiseKeptParams
     seeds: SeedDistributions
 
     @classmethod

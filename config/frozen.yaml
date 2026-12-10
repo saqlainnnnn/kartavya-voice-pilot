@@ -1,6 +1,15 @@
 # Frozen assumptions (LLD §8.3, §8.6, D40). Committed and tagged `freeze-pilot` before the
 # Pilot Run; every Run Manifest stores this file's hash. Change it only before that tag.
 
+# The Promise-Kept Model (spec "Promise-Kept Model"): whether a recorded Promise to Pay
+# would be kept. P(kept) is before_cash_date if the promise date is before the Cash Date (or
+# there is none); otherwise high_ or low_willingness; times push_factor per Push before it.
+promise_kept:
+  before_cash_date: 0.20
+  high_willingness: 0.90
+  low_willingness: 0.60
+  push_factor: 0.85
+
 # How Seeds sample a Hidden Profile, per Persona. A noisy_line Seed uses its base Persona's.
 seeds:
   # Where the Cash Date falls: in_window (1–7 days after Simulated Now), beyond (8–30 days
