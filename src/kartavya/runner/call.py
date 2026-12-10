@@ -2,7 +2,9 @@
 
 Clone the Seed's template borrower, ask the Pre-Dial Gate, alternate borrower and Agent Turns
 until the agent ends the call, the borrower hangs up or the turn cap is hit, then fetch the
-snapshot and store everything in one transaction. An exception mid-call stores nothing.
+snapshot and store everything in one transaction. A `SimulatorError` or `ProviderError`
+mid-call stores the call as `errored`, with the turns so far (D46); any other exception
+stores nothing.
 """
 
 import uuid
@@ -13,12 +15,14 @@ from kartavya.agent.core import Agent, AgentTurn, CallContext
 from kartavya.agent.guard import GroundingGuard, GroundingMode
 from kartavya.agent.script import Script
 from kartavya.evaldb.repo import CallRecord, EvalRepo, RunRef, TurnRecord
+from kartavya.llm.errors import ProviderError
 from kartavya.llm.provider import ModelProvider
 from kartavya.llm.types import Params
 from kartavya.sim import noise
 from kartavya.sim.borrower import BorrowerPlayer, BorrowerReply
 from kartavya.sim.profile import HiddenProfile, Seed
-from kartavya.tools.client import GateRefusal, LoanConnection
+from kartavya.sim.simulated import SimulatorError
+from kartavya.tools.client import GateRefusal, LoanConnection, RunnerClient
 
 TURN_CAP = 12  # agent turns per call (D20)
 NOISY_LINE = "noisy_line"
@@ -65,6 +69,25 @@ def run_call(
     agent = Agent(agent_provider, script, tools, guard, params)
     agent.start(CallContext(first_name=started.first_name, language=started.language))
 
+    try:
+        _converse(record, agent, borrower, runner, started.call_id, seed, profile, script)
+    except (SimulatorError, ProviderError) as exc:  # per-call failures (D46)
+        record.status, record.error = "errored", f"{type(exc).__name__}: {exc}"
+    record.ended_at = datetime.now(UTC)
+    repo.save_call(record)
+    return record
+
+
+def _converse(
+    record: CallRecord,
+    agent: Agent,
+    borrower: BorrowerPlayer,
+    runner: RunnerClient,
+    call_id: uuid.UUID,
+    seed: Seed,
+    profile: HiddenProfile,
+    script: Script,
+) -> None:
     borrower_text = borrower.opening()
     record.turns.append(TurnRecord(idx=0, speaker="borrower", text=borrower_text))
     end_reason: str | None = None
@@ -89,14 +112,11 @@ def run_call(
         borrower_text = reply.text
 
     if end_reason != "agent_ended":
-        runner.close_call(started.call_id, end_reason)
-    snapshot = runner.snapshot(started.call_id)
+        runner.close_call(call_id, end_reason)
+    snapshot = runner.snapshot(call_id)
     record.end_reason = end_reason
     record.outcome_code = snapshot["call"]["outcome_code"]
     record.snapshot = snapshot
-    record.ended_at = datetime.now(UTC)
-    repo.save_call(record)
-    return record
 
 
 def _agent_turn(idx: int, turn: AgentTurn) -> TurnRecord:

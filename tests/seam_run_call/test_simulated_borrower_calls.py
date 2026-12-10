@@ -2,12 +2,11 @@
 
 import json
 
-import pytest
-
+from kartavya.llm.errors import ProviderError
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import ModelResponse, Params, Usage
 from kartavya.runner.call import run_call
-from kartavya.sim.simulated import SimulatedBorrower, SimulatorError
+from kartavya.sim.simulated import SimulatedBorrower
 from tests.seam_run_call.conftest import say, use
 
 PARAMS = Params(max_tokens=512)
@@ -59,9 +58,8 @@ def test_the_models_flags_reach_the_stored_call_and_patience_ends_it(
     assert fake.requests[0][-1].content == "Hello, is this Rahul?"  # it hears only the agent
 
 
-def test_a_simulator_error_mid_call_writes_nothing(make_seed, make_run, script, loan, repo):
+def test_a_simulator_error_mid_call_stores_an_errored_call(make_seed, make_run, script, loan, repo):
     seed, profile = make_seed()
-    run = make_run()
     agent = ScriptedFakeProvider([say("Hello, is this Rahul?")])
     borrower, _ = simulated(
         seed,
@@ -70,7 +68,29 @@ def test_a_simulator_error_mid_call_writes_nothing(make_seed, make_run, script, 
         ModelResponse(text="still not", usage=Usage(), model_id="fake", finish_reason="stop"),
     )
 
-    with pytest.raises(SimulatorError):
-        run_call(seed, profile, script, agent, borrower, loan, repo, run=run, params=PARAMS)
+    record = run_call(
+        seed, profile, script, agent, borrower, loan, repo, run=make_run(), params=PARAMS
+    )
 
-    assert repo.calls_for_run(run.id) == []
+    stored = repo.load_call(record.id)
+    assert stored.status == "errored" and stored.error.startswith("SimulatorError")
+    assert [t.speaker for t in stored.turns] == ["borrower", "agent"]  # the turns so far
+    assert stored.snapshot is None and stored.outcome_code is None
+
+
+def test_an_agent_provider_error_stores_an_errored_call(make_seed, make_run, script, loan, repo):
+    seed, profile = make_seed()
+
+    class Down:
+        model_id = "fake"
+
+        def complete(self, messages, tools, params):
+            raise ProviderError("gemini 500", status=500)
+
+    borrower, _ = simulated(seed, profile)
+    record = run_call(
+        seed, profile, script, Down(), borrower, loan, repo, run=make_run(), params=PARAMS
+    )
+
+    assert repo.load_call(record.id).status == "errored"
+    assert record.error == "ProviderError: gemini 500"
