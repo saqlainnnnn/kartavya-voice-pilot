@@ -1,7 +1,8 @@
 """Starting or resuming a Run from the command line (LLD §8.5, §8.6).
 
-A new Run records its Manifest; a resumed Run takes its seeds, Arms and grounding mode from
-the Manifest and refuses if any Script changed since (D28).
+A new Run records its Manifest; a resumed Run takes its pairs, Arms and grounding mode from
+the Manifest and refuses if any Script changed since (D28). A Run is either `--seeds` crossed
+with `--arms`, or an explicit list of (seed, arm) pairs from a file (LLD §9.3).
 """
 
 import random
@@ -9,6 +10,8 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 from kartavya.agent.guard import GroundingMode
 from kartavya.agent.script import Script
@@ -19,7 +22,7 @@ from kartavya.llm.pinned import PinnedProvider
 from kartavya.llm.provider import ModelProvider
 from kartavya.runner.backoff import BackoffProvider
 from kartavya.runner.manifest import build_manifest
-from kartavya.runner.run import BorrowerFactory
+from kartavya.runner.run import BorrowerFactory, Pair, cross
 from kartavya.seeds.select import select_seeds
 from kartavya.sim.simulated import SimulatedBorrower
 from kartavya_common.clock import ist_date
@@ -32,9 +35,27 @@ class LaunchError(RuntimeError):
 @dataclass(frozen=True)
 class Launch:
     run: RunRef
-    seed_ids: list[str]
+    pairs: list[Pair]
     arms: list[Script]
     grounding_mode: GroundingMode
+
+    @property
+    def seed_ids(self) -> list[str]:
+        return list(dict.fromkeys(seed_id for seed_id, _ in self.pairs))
+
+
+def load_pairs(path: Path) -> list[Pair]:
+    """A pairs file: a YAML list of `{seed: <id>, arm: <Script version>}`."""
+    entries = yaml.safe_load(path.read_text()) or []
+    try:
+        pairs = [(str(entry["seed"]), str(entry["arm"])) for entry in entries]
+    except (TypeError, KeyError) as exc:
+        raise LaunchError(f"{path}: every entry needs a seed and an arm.") from exc
+    if not pairs:
+        raise LaunchError(f"{path} lists no pairs.")
+    if len(set(pairs)) != len(pairs):
+        raise LaunchError(f"{path} lists a pair twice.")
+    return pairs
 
 
 def new_run(
@@ -42,8 +63,9 @@ def new_run(
     *,
     name: str,
     kind: str,
-    seeds: str,
-    arms: list[str],
+    seeds: str | None = None,
+    arms: list[str] | None = None,
+    pairs: list[Pair] | None = None,
     grounding_mode: GroundingMode,
     models: ModelsConfig,
     scripts_dir: Path,
@@ -51,19 +73,26 @@ def new_run(
 ) -> Launch:
     if repo.run_name_taken(name):
         raise LaunchError(f"A run named {name!r} exists: resume it with --resume <run id>.")
-    seed_ids = select_seeds(repo, seeds)
-    scripts = [_script(scripts_dir, version) for version in arms]
+    if pairs is None:
+        if seeds is None or not arms:
+            raise LaunchError("A new run needs --seeds and --arms, or --pairs.")
+        pairs = cross(select_seeds(repo, seeds), arms)
+    else:
+        missing = sorted({s for s, _ in pairs if repo.find_seed(s) is None})
+        if missing:
+            raise LaunchError(f"No such seeds: {', '.join(missing)}.")
+    scripts = [_script(scripts_dir, version) for version in dict.fromkeys(a for _, a in pairs)]
     manifest = build_manifest(
         name=name,
         kind=kind,
         scripts=scripts,
         models=models,
         grounding_mode=grounding_mode,
-        seed_ids=seed_ids,
+        pairs=pairs,
         root=root,
     )
     run = repo.create_run(name=name, kind=kind, manifest=manifest)
-    return Launch(run, seed_ids, scripts, grounding_mode)
+    return Launch(run, pairs, scripts, grounding_mode)
 
 
 def resume_run(repo: EvalRepo, run_id: uuid.UUID, scripts_dir: Path) -> Launch:
@@ -76,7 +105,10 @@ def resume_run(repo: EvalRepo, run_id: uuid.UUID, scripts_dir: Path) -> Launch:
         if script.content_hash != content_hash:
             raise LaunchError(f"Script {version} changed since run {run.name} started.")
         scripts.append(script)
-    return Launch(run, manifest["seeds"], scripts, manifest["grounding_mode"])
+    pairs = [(seed_id, arm) for seed_id, arm in manifest.get("pairs") or []] or cross(
+        manifest["seeds"], list(manifest["scripts"])
+    )  # manifests from before pairs were recorded hold the cross product
+    return Launch(run, pairs, scripts, manifest["grounding_mode"])
 
 
 def role_provider(

@@ -159,7 +159,7 @@ def run(
                 )
             summary = execute_run(
                 launch.run,
-                launch.seed_ids,
+                launch.pairs,
                 launch.arms,
                 repo=repo,
                 loan=loan,

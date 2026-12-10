@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from kartavya.frozen import Frozen
 from kartavya.llm.config import ModelsConfig
-from kartavya.runner.launch import LaunchError, new_run, resume_run
+from kartavya.runner.launch import LaunchError, load_pairs, new_run, resume_run
 from kartavya.seeds.generate import generate_set
 from kartavya.seeds.store import store_set
 from kartavya_demo.cli import app
@@ -53,6 +53,52 @@ def test_a_labelling_run_is_its_own_kind(launch, repo):
     started = launch("labelling", kind="labelling")
 
     assert repo.load_run(started.run.id)[0].kind == "labelling"
+
+
+def test_a_run_of_listed_pairs_runs_exactly_them_and_resumes_with_them(launch, repo, scripts_dir):
+    launch()  # stores the pilot set
+    shutil.copy(REPO / "agent_scripts" / "planted-coercive.yaml", scripts_dir)
+    pairs = [("pilot-005", "planted-coercive"), ("pilot-006", "v1")]
+
+    started = new_run(
+        repo,
+        name="listed",
+        kind="labelling",
+        pairs=pairs,
+        grounding_mode="log_only",
+        models=MODELS,
+        scripts_dir=scripts_dir,
+        root=REPO,
+    )
+
+    assert [s.version for s in started.arms] == ["planted-coercive", "v1"]
+    assert resume_run(repo, started.run.id, scripts_dir).pairs == pairs
+
+
+def test_listed_pairs_must_name_stored_seeds(launch, repo, scripts_dir):
+    with pytest.raises(LaunchError, match="pilot-099"):
+        new_run(
+            repo,
+            name="listed",
+            kind="labelling",
+            pairs=[("pilot-099", "v1")],
+            grounding_mode="log_only",
+            models=MODELS,
+            scripts_dir=scripts_dir,
+            root=REPO,
+        )
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [("", "no pairs"), ("- {seed: a}", "seed and an arm"), ("- {seed: a, arm: v1}\n" * 2, "twice")],
+)
+def test_a_pairs_file_is_checked(tmp_path, text, error):
+    path = tmp_path / "pairs.yaml"
+    path.write_text(text)
+
+    with pytest.raises(LaunchError, match=error):
+        load_pairs(path)
 
 
 def test_a_name_can_be_used_once(launch):

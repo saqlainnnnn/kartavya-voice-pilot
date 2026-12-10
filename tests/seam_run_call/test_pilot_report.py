@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import Params
-from kartavya.runner.run import execute_run
+from kartavya.runner.run import cross, execute_run
 from kartavya.sim.borrower import ScriptedBorrower
 from kartavya_demo.cli import app
 from tests.seam_run_call.conftest import say
@@ -22,7 +22,7 @@ def test_the_report_has_every_section(
     run_ref = make_run()
     execute_run(
         run_ref,
-        seeds,
+        cross(seeds, [script.version]),
         [script],
         repo=repo,
         loan=loan,

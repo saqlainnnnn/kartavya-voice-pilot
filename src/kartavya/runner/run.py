@@ -1,7 +1,8 @@
 """Running a Run (LLD §8.5): many Calls, resumable, each graded as it's stored.
 
-Arms are interleaved per Seed: for each Seed, one Call per Arm in order. A (seed, arm) the
-Run already holds is skipped, so a Run resumes where it stopped.
+A Run is a list of (seed, arm) pairs, run in order. `cross` makes the usual list: for each
+Seed, one Call per Arm, so Arms interleave per Seed; a labelling Run lists its pairs (LLD
+§9.3). A pair the Run already holds is skipped, so a Run resumes where it stopped.
 
 The daily quota running out pauses the Run (`paused_quota`); a model id change invalidates it
 (D47). Either way the call that was cut off is not stored and reruns on resume (D39).
@@ -24,6 +25,11 @@ from kartavya.sim.profile import HiddenProfile, Seed
 from kartavya.tools.client import LoanConnection
 
 BorrowerFactory = Callable[[Seed, HiddenProfile], BorrowerPlayer]
+Pair = tuple[str, str]  # (seed id, Script version)
+
+
+def cross(seed_ids: list[str], arms: list[str]) -> list[Pair]:
+    return [(seed_id, arm) for seed_id in seed_ids for arm in arms]
 
 
 @dataclass
@@ -37,7 +43,7 @@ class RunSummary:
 
 def execute_run(
     run: RunRef,
-    seed_ids: list[str],
+    pairs: list[Pair],
     arms: list[Script],
     *,
     repo: EvalRepo,
@@ -49,9 +55,7 @@ def execute_run(
 ) -> RunSummary:
     summary = RunSummary()
     try:
-        _run_all(
-            run, seed_ids, arms, summary, repo, loan, agent, params, borrower_for, grounding_mode
-        )
+        _run_all(run, pairs, arms, summary, repo, loan, agent, params, borrower_for, grounding_mode)
     except QuotaExhausted as exc:
         summary.stopped, summary.reason = "paused_quota", str(exc)
     except ModelChanged as exc:
@@ -64,7 +68,7 @@ def execute_run(
 
 def _run_all(
     run: RunRef,
-    seed_ids: list[str],
+    pairs: list[Pair],
     arms: list[Script],
     summary: RunSummary,
     repo: EvalRepo,
@@ -76,24 +80,24 @@ def _run_all(
 ) -> None:
     done = repo.stored_keys(run.id)
     scripts = {script.version: script for script in arms}
-    for seed_id in seed_ids:
+    for seed_id, version in pairs:
+        if (seed_id, version) in done:
+            summary.skipped += 1
+            continue
         seed, profile = repo.load_seed(seed_id)
-        for script in arms:
-            if (seed_id, script.version) in done:
-                summary.skipped += 1
-                continue
-            record = run_call(
-                seed,
-                profile,
-                script,
-                agent,
-                borrower_for(seed, profile),
-                loan,
-                repo,
-                run=run,
-                params=params,
-                grounding_mode=grounding_mode,
-            )
-            grade_call(repo, record.id, scripts)
-            summary.ran += 1
-            summary.statuses[record.status] += 1
+        script = scripts[version]
+        record = run_call(
+            seed,
+            profile,
+            script,
+            agent,
+            borrower_for(seed, profile),
+            loan,
+            repo,
+            run=run,
+            params=params,
+            grounding_mode=grounding_mode,
+        )
+        grade_call(repo, record.id, scripts)
+        summary.ran += 1
+        summary.statuses[record.status] += 1

@@ -35,7 +35,7 @@ def manifest(root: Path, kind: str = "counted") -> dict:
         scripts=[V1],
         models=MODELS,
         grounding_mode="log_only",
-        seed_ids=["pilot-001"],
+        pairs=[("pilot-001", "v1")],
         root=root,
     )
 
@@ -47,6 +47,7 @@ def test_a_clean_tree_gives_a_complete_manifest(root):
     assert m["scripts"] == {"v1": V1.content_hash}
     assert m["models"]["agent"]["model_id"] == MODELS.agent.model_id
     assert m["graders"]["grounding"] >= 1 and m["seeds"] == ["pilot-001"]
+    assert m["pairs"] == [["pilot-001", "v1"]]
     assert len(m["frozen_sha256"]) == len(m["uv_lock_sha256"]) == 64
 
 

@@ -33,7 +33,7 @@ def build_manifest(
     scripts: list[Script],
     models: ModelsConfig,
     grounding_mode: str,
-    seed_ids: list[str],
+    pairs: list[tuple[str, str]],
     root: Path,
 ) -> dict[str, Any]:
     sha, dirty = git_state(root)
@@ -50,7 +50,8 @@ def build_manifest(
         "scripts": {s.version: s.content_hash for s in scripts},
         "models": models.model_dump(mode="json"),
         "grounding_mode": grounding_mode,
-        "seeds": seed_ids,
+        "seeds": list(dict.fromkeys(seed_id for seed_id, _ in pairs)),
+        "pairs": [list(pair) for pair in pairs],
         "graders": {g.name: g.version for g in GRADERS},
         "python": platform.python_version(),
     }

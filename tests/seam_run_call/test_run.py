@@ -4,7 +4,7 @@ from kartavya.llm.errors import QuotaExhausted
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.pinned import PinnedProvider
 from kartavya.llm.types import Params
-from kartavya.runner.run import execute_run
+from kartavya.runner.run import cross, execute_run
 from kartavya.sim.borrower import ScriptedBorrower
 from tests.seam_run_call.conftest import say
 
@@ -15,7 +15,7 @@ GOODBYE = say("Sorry to trouble you. Goodbye.", ("end_call", {"outcome": "WRONG_
 def run(repo, loan, run_ref, seed_ids, arms):
     return execute_run(
         run_ref,
-        seed_ids,
+        cross(seed_ids, [a.version for a in arms]),
         arms,
         repo=repo,
         loan=loan,
@@ -77,7 +77,7 @@ def test_running_out_of_quota_pauses_and_a_resume_finishes(make_seed, make_run, 
 
     paused = execute_run(
         run_ref,
-        seeds,
+        cross(seeds, [script.version]),
         [script],
         repo=repo,
         loan=loan,
@@ -92,7 +92,7 @@ def test_running_out_of_quota_pauses_and_a_resume_finishes(make_seed, make_run, 
 
     resumed = execute_run(
         run_ref,
-        seeds,
+        cross(seeds, [script.version]),
         [script],
         repo=repo,
         loan=loan,
@@ -112,7 +112,7 @@ def test_a_changed_model_id_invalidates_the_run(make_seed, make_run, script, loa
 
     summary = execute_run(
         run_ref,
-        [seed.id],
+        [(seed.id, script.version)],
         [script],
         repo=repo,
         loan=loan,
