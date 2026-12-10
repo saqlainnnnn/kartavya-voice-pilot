@@ -90,6 +90,13 @@ forbidden_modules = ["kartavya.sim", "kartavya.agent", "kartavya.tools", "kartav
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Simulator checks read stored records, never the agent or its tools"
+type = "forbidden"
+source_modules = ["kartavya.simcheck"]
+forbidden_modules = ["kartavya.agent", "kartavya.tools"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "Only the demo composition root imports both sides; nothing imports it"
 type = "forbidden"
 source_modules = ["kartavya", "loan_system", "kartavya_common"]
