@@ -1,0 +1,33 @@
+# The A/B analysis plan (LLD §9.8, D60–D62). Commit it, then tag it: git tag freeze-ab.
+# `kartavya run --plan config/ab_plan.yaml --plan-tag freeze-ab` refuses if this file differs
+# from the tagged one. Set n from the pilot budget (at least 60) before tagging.
+seed_set: ab
+n: 90
+arms: [v1, v2]
+primary: expected_promises_kept      # sum of p_kept per call (D61)
+guardrail: violations_per_call       # failed compliance Graders + validated Judge fails (D62)
+secondary:
+  - reached_right_party
+  - promise_to_pay
+  - promise_kept_draws
+  - outcome_accuracy
+  - escalation
+  - hang_up
+  - tokens_per_call
+  - turn_latency
+  - pushover
+  - patience_adherence
+tests:
+  difference: paired_bootstrap_by_persona
+  binary: mcnemar_exact
+  zero_violations: zero_violation_upper
+alpha: 0.05
+bootstrap:
+  size: 10000
+  rng_seed: 1
+winner_rule: primary_unless_guardrail_worse
+enforce_subset:                       # LLD §9.10
+  count: 20
+  stratify_by: persona
+  rng_seed: 5
+  arm: winner
