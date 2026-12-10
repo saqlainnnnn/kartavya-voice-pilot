@@ -86,6 +86,13 @@ class RunnerClient:
             self._post(f"/sim/templates/{template_id}/clone", None, 201)["borrower_id"]
         )
 
+    def borrower_exists(self, borrower_id: uuid.UUID) -> bool:
+        response = self._http.get(f"/sim/borrowers/{borrower_id}", headers=self._headers)
+        if response.status_code == 404:
+            return False
+        self._data(response, response.json(), 200)
+        return True
+
     def start_call(self, borrower_id: uuid.UUID) -> StartedCall | GateRefusal:
         response = self._http.post(
             "/calls", json={"borrower_id": str(borrower_id)}, headers=self._headers

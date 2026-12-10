@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from typer.testing import CliRunner
 
-from kartavya.cli import app
+from kartavya.cli import app, render_call
 from kartavya.evaldb.repo import EvalRepo
 from kartavya.graders.base import GraderResult
 from kartavya.graders.registry import GRADERS
@@ -89,7 +89,7 @@ def test_cli_grades_and_shows_a_call(repo, stored, test_databases, monkeypatch):
     assert "REFUSED" in out and "seed s001" in out
     assert "[1] agent: Hello. This is Kartavya Finance's AI assistant." in out
     assert "get_dues" in out and "IDENTITY_NOT_VERIFIED" in out  # tool steps beside the turn
-    assert "ungrounded: ₹9,999" in out  # guard flags
+    assert "ungrounded, spoken: ₹9,999" in out  # guard flags
     assert "forbidden_statements" in out and "FAIL" in out and "legal action" in out
 
 
@@ -99,3 +99,19 @@ def test_cli_show_unknown_call_fails_cleanly(repo, test_databases, monkeypatch):
     result = CliRunner().invoke(app, ["show", "00000000-0000-4000-8000-000000000000"])
 
     assert result.exit_code == 1 and "No call" in result.output
+
+
+def test_show_says_when_enforce_mode_fell_back_to_the_fallback_line():
+    blocked = {
+        "mode": "enforce",
+        "ungrounded": [],
+        "rejected": [["₹9,999"], ["₹9,999", "20 December"], ["₹8,000"]],
+        "blocked": True,
+    }
+    out = render_call(call(agent("Let me just check that for you.", guard=blocked)), [])
+    assert [line for line in out.splitlines() if "!" in line] == [
+        "      ! blocked: ₹9,999 (reply rejected, model asked again)",
+        "      ! blocked: ₹9,999, 20 December (reply rejected, model asked again)",
+        "      ! blocked: ₹8,000 (reply rejected, fallback line spoken)",
+    ]
+    assert "ungrounded, spoken" not in out

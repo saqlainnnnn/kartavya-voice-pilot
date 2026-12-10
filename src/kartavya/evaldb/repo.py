@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
 from kartavya.evaldb.models import (
@@ -135,6 +136,11 @@ class EvalRepo:
             session.flush()
             session.add(HiddenProfileRow(**asdict(profile)))
 
+    def set_seed_template(self, seed_id: str, template_borrower_id: uuid.UUID) -> None:
+        """Point a Seed at a new template Borrower, e.g. after the loan database was reset."""
+        with Session(self._engine) as session, session.begin():
+            session.get_one(SeedRow, seed_id).template_borrower_id = template_borrower_id
+
     def create_run(self, *, name: str, kind: str, manifest: dict[str, Any]) -> RunRef:
         with Session(self._engine) as session, session.begin():
             run = RunRow(name=name, kind=kind, manifest=manifest)
@@ -158,6 +164,12 @@ class EvalRepo:
             query = query.where(CallRow.run_id == run_id)
         with Session(self._engine) as session:
             return list(session.scalars(query))
+
+    def find_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile] | None:
+        try:
+            return self.load_seed(seed_id)
+        except NoResultFound:
+            return None
 
     def load_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile]:
         with Session(self._engine) as session:

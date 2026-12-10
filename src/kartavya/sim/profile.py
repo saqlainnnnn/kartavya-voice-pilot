@@ -19,6 +19,7 @@ class Seed:
     kind: Literal["normal", "gate_test"] = "normal"
     expected_gate: Literal["allow", "refuse"] = "allow"
     expected_gate_code: str | None = None
+    set_name: str = "dev"  # the seed set it belongs to: demo, pilot, labelling, ab, v3, …
 
 
 @dataclass(frozen=True)

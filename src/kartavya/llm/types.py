@@ -9,6 +9,9 @@ class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any]
+    # Opaque provider state that must travel back with the call (Gemini's thought signature,
+    # required on function calls by Gemini 3). Never read outside the adapter that set it.
+    signature: str | None = None
 
 
 class Message(BaseModel):
