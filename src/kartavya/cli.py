@@ -41,6 +41,7 @@ from kartavya.reports.capacity import Limits
 from kartavya.reports.judge import render_judge
 from kartavya.reports.pilot import PilotInputs, render_pilot
 from kartavya.reports.scope import NotAMetricRun, check_metric_run
+from kartavya.reports.sim import SimInputs, render_sim
 from kartavya.runner.launch import (
     LaunchError,
     load_pairs,
@@ -54,6 +55,7 @@ from kartavya.runner.run import execute_run
 from kartavya.seeds.select import SeedSelectionError
 from kartavya.served import LoanSystemUnavailable, served_loan_connection
 from kartavya.settings import VendorSettings
+from kartavya.simcheck.persona_check import PROMPT_HASH as PERSONA_PROMPT_HASH
 from kartavya.simcheck.persona_check import check_run
 
 app = typer.Typer(help="Kartavya Voice Pilot: run, grade and inspect simulated Calls.")
@@ -471,3 +473,32 @@ def report_judge() -> None:
     """Print the latest held-out Judge results, the held-out look count and self-agreement."""
     repo = _repo()
     typer.echo(render_judge(repo.heldout_evals(), repo.labels(1), repo.labels(2)), nl=False)
+
+
+@report_app.command("sim")
+def report_sim(
+    run: Annotated[list[uuid.UUID], typer.Option(help="A pilot or A/B run; repeat it.")],
+) -> None:
+    """Print Persona fidelity, the Pushover Rate and Patience adherence, and the spot-check."""
+    repo, models = _repo(), ModelsConfig.load()
+    calls = []
+    for run_id in run:
+        try:
+            ref, _, _ = repo.load_run(run_id)
+            check_metric_run(ref.name, ref.kind)
+        except NoResultFound:
+            _fail(f"No run {run_id}.")
+        except NotAMetricRun as exc:
+            _fail(str(exc))
+        for call_id in repo.calls_for_run(run_id):
+            call = repo.load_call(call_id)
+            seed, profile = repo.load_seed(call.seed_id)
+            calls.append((call, profile, seed.persona))
+    ids = {call.id for call, _, _ in calls}
+    checks = repo.persona_checks(models.persona_check.model_id, PERSONA_PROMPT_HASH)
+    spot = {
+        call_id: value
+        for (call_id, criterion), value in repo.labels(1).items()
+        if criterion == "persona_fidelity" and call_id in ids
+    }
+    typer.echo(render_sim(SimInputs(calls, checks, spot)), nl=False)

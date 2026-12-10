@@ -91,3 +91,20 @@ def test_the_command_checks_a_run_and_says_what_it_did(repo, run_id, test_databa
 
     assert result.exit_code == 0, result.output
     assert "Checked 2 calls; 0 skipped" in result.output
+
+
+def test_the_sim_report_reads_the_runs_checks(repo, run_id, test_databases, monkeypatch):
+    monkeypatch.setenv("EVAL_DATABASE_URL", test_databases.eval_app)
+    model_id = ModelsConfig.load().persona_check.model_id
+    check_run(
+        run_id,
+        repo=repo,
+        provider=ScriptedFakeProvider(lambda m: reply(model_id=model_id)),
+        model_id=model_id,
+        params=PARAMS,
+    )
+
+    result = CliRunner().invoke(app, ["report", "sim", "--run", str(run_id)])
+
+    assert result.exit_code == 0, result.output
+    assert "| cooperative | 1/1 = 1.00" in result.output and "| angry | 1/1" in result.output
