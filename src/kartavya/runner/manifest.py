@@ -35,6 +35,7 @@ def build_manifest(
     grounding_mode: str,
     pairs: list[tuple[str, str]],
     root: Path,
+    plan: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     sha, dirty = git_state(root)
     if dirty and kind == "counted":
@@ -54,6 +55,7 @@ def build_manifest(
         "pairs": [list(pair) for pair in pairs],
         "graders": {g.name: g.version for g in GRADERS},
         "python": platform.python_version(),
+        "plan": plan,  # {path, hash, tag, tag_sha} when run under a frozen plan
     }
 
 
@@ -83,3 +85,26 @@ def tag_state(root: Path, tag: str, sha: str) -> tuple[str | None, bool]:
         == 0
     )
     return tagged, before
+
+
+class PlanNotFrozen(RuntimeError):
+    pass
+
+
+def check_frozen_plan(root: Path, plan_path: Path, content_hash: str, tag: str) -> str:
+    """The tag's commit SHA, if `tag` exists, is an ancestor of HEAD, and holds `plan_path`
+    with this content hash (LLD §9.8, D60). Otherwise `PlanNotFrozen`."""
+    sha, ancestor = tag_state(root, tag, _git(root, "rev-parse", "HEAD"))
+    if sha is None:
+        raise PlanNotFrozen(f"No tag {tag}: commit the plan, then `git tag {tag}`.")
+    if not ancestor:
+        raise PlanNotFrozen(f"Tag {tag} isn't an ancestor of HEAD: run from a descendant of it.")
+    relative = plan_path.resolve().relative_to(root.resolve()).as_posix()
+    tagged = subprocess.run(
+        ["git", "show", f"{sha}:{relative}"], cwd=root, capture_output=True, check=False
+    )
+    if tagged.returncode != 0:
+        raise PlanNotFrozen(f"Tag {tag} holds no {relative}.")
+    if hashlib.sha256(tagged.stdout).hexdigest() != content_hash:
+        raise PlanNotFrozen(f"{relative} differs from the one tagged {tag}: the plan is frozen.")
+    return sha

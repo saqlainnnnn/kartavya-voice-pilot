@@ -153,6 +153,12 @@ def run(
         Path | None, typer.Option(help="A YAML list of {seed, arm} to run instead of --seeds.")
     ] = None,
     kind: Annotated[str, typer.Option(help="counted (clean tree only), dev or labelling.")] = "dev",
+    plan: Annotated[
+        Path | None, typer.Option(help="A frozen analysis plan, e.g. config/ab_plan.yaml.")
+    ] = None,
+    plan_tag: Annotated[
+        str | None, typer.Option(help="The tag freezing the plan, e.g. freeze-ab.")
+    ] = None,
     resume: Annotated[uuid.UUID | None, typer.Option(help="Resume this run.")] = None,
     enforce: Annotated[bool, typer.Option("--enforce", help="Grounding in Enforce Mode.")] = False,
     scripts_dir: Annotated[
@@ -169,6 +175,8 @@ def run(
             "A new run needs --name, one of --seeds or --pairs, and --kind counted|dev|labelling"
             " (or --resume <run id>)."
         )
+    if (plan is None) != (plan_tag is None):
+        _fail("--plan and --plan-tag go together.")
     settings, repo = VendorSettings(), _repo()
     try:
         models = ModelsConfig.load()
@@ -186,6 +194,7 @@ def run(
                     seeds=seeds,
                     arms=arms.split(","),
                     pairs=load_pairs(pairs) if pairs is not None else None,
+                    plan=(plan, plan_tag) if plan is not None and plan_tag else None,
                     grounding_mode="enforce" if enforce else "log_only",
                     models=models,
                     scripts_dir=scripts_dir,

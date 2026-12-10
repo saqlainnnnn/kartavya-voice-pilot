@@ -15,13 +15,14 @@ import yaml
 
 from kartavya.agent.guard import GroundingMode
 from kartavya.agent.script import Script
+from kartavya.analysis.plan import Plan
 from kartavya.evaldb.repo import EvalRepo, RunRef
 from kartavya.llm.cache import CachedProvider, CacheStore
 from kartavya.llm.config import ModelsConfig, RoleConfig, build_provider
 from kartavya.llm.pinned import PinnedProvider
 from kartavya.llm.provider import ModelProvider
 from kartavya.runner.backoff import BackoffProvider
-from kartavya.runner.manifest import build_manifest
+from kartavya.runner.manifest import PlanNotFrozen, build_manifest, check_frozen_plan
 from kartavya.runner.run import BorrowerFactory, Pair, cross
 from kartavya.seeds.select import select_seeds
 from kartavya.sim.simulated import SimulatedBorrower
@@ -66,6 +67,7 @@ def new_run(
     seeds: str | None = None,
     arms: list[str] | None = None,
     pairs: list[Pair] | None = None,
+    plan: tuple[Path, str] | None = None,
     grounding_mode: GroundingMode,
     models: ModelsConfig,
     scripts_dir: Path,
@@ -82,6 +84,7 @@ def new_run(
         if missing:
             raise LaunchError(f"No such seeds: {', '.join(missing)}.")
     scripts = [_script(scripts_dir, version) for version in dict.fromkeys(a for _, a in pairs)]
+    frozen = _frozen_plan(plan, pairs, root) if plan is not None else None
     manifest = build_manifest(
         name=name,
         kind=kind,
@@ -90,9 +93,31 @@ def new_run(
         grounding_mode=grounding_mode,
         pairs=pairs,
         root=root,
+        plan=frozen,
     )
     run = repo.create_run(name=name, kind=kind, manifest=manifest)
     return Launch(run, pairs, scripts, grounding_mode)
+
+
+def _frozen_plan(plan: tuple[Path, str], pairs: list[Pair], root: Path) -> dict[str, str]:
+    """Refuse unless the plan is frozen under its tag and this run is the run it plans."""
+    path, tag = plan
+    try:
+        loaded = Plan.load(path)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise LaunchError(f"Can't use plan {path}: {exc}") from exc
+    try:
+        tag_sha = check_frozen_plan(root, path, loaded.content_hash, tag)
+    except PlanNotFrozen as exc:
+        raise LaunchError(str(exc)) from exc
+    arms = tuple(dict.fromkeys(arm for _, arm in pairs))
+    sets = {seed_id.split("-")[0] for seed_id, _ in pairs}
+    if arms != loaded.arms or sets != {loaded.seed_set}:
+        raise LaunchError(
+            f"The plan runs set {loaded.seed_set} with Arms {', '.join(loaded.arms)}; "
+            f"this run has set {', '.join(sorted(sets))} with Arms {', '.join(arms)}."
+        )
+    return {"path": str(path), "hash": loaded.content_hash, "tag": tag, "tag_sha": tag_sha}
 
 
 def resume_run(repo: EvalRepo, run_id: uuid.UUID, scripts_dir: Path) -> Launch:

@@ -22,7 +22,7 @@ def test_the_committed_plan_loads_with_its_hash():
 @pytest.mark.parametrize(
     "change",
     [
-        {"n": 59},
+        {"n": 0},
         {"arms": ["v1", "v1"]},
         {"primary": "vibes"},
         {"guardrail": "expected_promises_kept"},

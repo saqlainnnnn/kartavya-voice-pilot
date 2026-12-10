@@ -51,7 +51,7 @@ class EnforceSubset(_Strict):
 
 class Plan(_Strict):
     seed_set: str
-    n: int = Field(ge=60)  # pairs; below 60 the A/B isn't worth running (D66)
+    n: int = Field(ge=1)  # pairs (the A/B budget wants at least 60, D66; the v3 holdout has fewer)
     arms: tuple[str, str]
     primary: Metric
     guardrail: Metric
