@@ -7,6 +7,7 @@ The same calls and seed always give the same split.
 """
 
 import random
+import subprocess
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -72,3 +73,19 @@ def load_split(path: Path) -> Split:
         [uuid.UUID(c) for c in data["heldout"]],
         data["rng_seed"],
     )
+
+
+def uncommitted(path: Path, root: Path) -> str | None:
+    """Why the split file can't be trusted yet (untracked, or differs from HEAD), or None."""
+    relative = str(path.resolve().relative_to(root.resolve()))
+    tracked = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", relative], cwd=root, capture_output=True, check=False
+    )
+    if tracked.returncode != 0:
+        return f"{relative} isn't committed: commit the split before evaluating the Judge."
+    changed = subprocess.run(
+        ["git", "diff", "--quiet", "HEAD", "--", relative], cwd=root, check=False
+    )
+    if changed.returncode != 0:
+        return f"{relative} differs from HEAD: the split is frozen once committed."
+    return None

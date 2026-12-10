@@ -15,10 +15,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import NoResultFound
 
 from kartavya.evaldb.migrate import upgrade
-from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
+from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult, VerdictKey
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
+from kartavya.judge.validate import NotReady, as_record, format_evals, validate
 from kartavya.labelling.persona import PERSONA_FIDELITY, persona_sample, persona_view
 from kartavya.labelling.session import (
     SessionSummary,
@@ -32,6 +33,7 @@ from kartavya.labelling.split import (
     SplitExists,
     draw_split,
     load_split,
+    uncommitted,
     write_split,
 )
 from kartavya.llm.config import MissingApiKey, ModelsConfig
@@ -255,6 +257,40 @@ def judge(
         typer.echo("Stopped: the daily quota is used up. Run the same command again to resume.")
     elif summary.stopped == "model_changed":
         _fail(f"Stopped: {summary.reason}")
+
+
+@app.command("judge-eval")
+def judge_eval(
+    split: Annotated[str, typer.Option(help="tuning or heldout.")],
+    prompt: Annotated[str, typer.Option(help="Judge prompt version, e.g. j1.")],
+    split_file: Annotated[Path, typer.Option(help="The frozen Label split.")] = DEFAULT_SPLIT,
+    prompts_dir: Annotated[
+        Path, typer.Option(help="Where the judge prompts live.")
+    ] = DEFAULT_PROMPTS_DIR,
+) -> None:
+    """Score the Judge against round 1 Labels; every held-out look is logged."""
+    if split not in ("tuning", "heldout"):
+        _fail("--split is tuning or heldout.")
+    if not split_file.exists():
+        _fail(f"No {split_file}: draw it with `kartavya label-split` first.")
+    refusal = uncommitted(split_file, Path.cwd())
+    if refusal:
+        _fail(refusal)
+    frozen = load_split(split_file)
+    repo, model_id = _repo(), ModelsConfig.load().judge.model_id
+    try:
+        loaded = Prompt.load(prompt, prompts_dir)
+        loaded.check_against(repo.verdict_prompt_hashes(prompt))
+        evals = validate(getattr(frozen, split), repo, prompt, model_id)
+    except FileNotFoundError:
+        _fail(f"No judge prompt {prompt} in {prompts_dir}.")
+    except (PromptChanged, NotReady) as exc:
+        _fail(str(exc))
+    typer.echo(f"Judge {prompt} ({model_id}) on the {split} split\n")
+    typer.echo(format_evals(evals))
+    if split == "heldout":
+        repo.log_heldout_eval(VerdictKey(prompt, loaded.content_hash, model_id), as_record(evals))
+        typer.echo(f"\nLogged: held-out evaluation {len(repo.heldout_evals())} so far.")
 
 
 @app.command("label-split")
