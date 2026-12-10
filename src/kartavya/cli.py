@@ -18,7 +18,14 @@ from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
-from kartavya.labelling.split import DEFAULT_SPLIT, SplitExists, draw_split, write_split
+from kartavya.labelling.session import label_calls, labelling_order
+from kartavya.labelling.split import (
+    DEFAULT_SPLIT,
+    SplitExists,
+    draw_split,
+    load_split,
+    write_split,
+)
 from kartavya.llm.config import MissingApiKey, ModelsConfig
 from kartavya.reports.capacity import Limits
 from kartavya.reports.pilot import PilotInputs, render_pilot
@@ -269,6 +276,25 @@ def label_split(
         f"Wrote {out}: {len(split.tuning)} tuning, {len(split.heldout)} held-out calls. "
         "Commit it before any judge prompt work."
     )
+
+
+@app.command()
+def label(
+    round_: Annotated[int, typer.Option("--round", help="1: first pass.")] = 1,
+    split: Annotated[Path, typer.Option(help="The frozen Label split.")] = DEFAULT_SPLIT,
+) -> None:
+    """Label the split calls blind, p / f / n per criterion; q stops, running again resumes."""
+    if round_ != 1:
+        _fail("Only --round 1 is available.")
+    if not split.exists():
+        _fail(f"No {split}: draw it with `kartavya label-split` first.")
+    frozen = load_split(split)
+    order = labelling_order(frozen.tuning + frozen.heldout)
+    summary = label_calls(order, round_, repo=_repo(), read=input, show=typer.echo)
+    if summary.quit:
+        typer.echo(f"Stopped with {summary.calls_left} calls left; run again to resume.")
+    else:
+        typer.echo(f"Round {round_} done: all {len(order)} calls labelled.")
 
 
 def _fail(message: str) -> NoReturn:

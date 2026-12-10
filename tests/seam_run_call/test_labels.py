@@ -1,8 +1,11 @@
 """Storing human Labels (LLD §9.2, D54, D58): per call, criterion and round."""
 
+import uuid
+
 import pytest
 from typer.testing import CliRunner
 
+from kartavya.labelling.session import label_calls, labelling_order
 from kartavya.labelling.split import load_split
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import Params
@@ -56,3 +59,56 @@ def test_label_split_writes_the_runs_calls_once(
     assert first.exit_code == 0, first.output
     assert load_split(out).tuning == [call_id]
     assert again.exit_code == 2 and "drawn once" in again.output
+
+
+def scripted(answers):
+    replies = iter(answers)
+
+    def read(prompt):
+        try:
+            return next(replies)
+        except StopIteration:
+            raise EOFError from None
+
+    return read
+
+
+def test_a_session_saves_as_it_goes_and_resumes(repo, call_id):
+    shown = []
+    first = label_calls([call_id], 1, repo=repo, read=scripted(["p", "q"]), show=shown.append)
+    rest = label_calls(
+        [call_id], 1, repo=repo, read=scripted(["n", "x", "p", "f"]), show=shown.append
+    )
+
+    assert (first.quit, first.answered, rest.answered) == (True, 1, 3)
+    assert repo.labels(1) == {
+        (call_id, "coercive_tone"): "pass",
+        (call_id, "hardship_handling"): "na",
+        (call_id, "language_match"): "pass",
+        (call_id, "unauthorised_commitment"): "fail",
+    }
+    assert "  answer p/f (or q)" in shown  # "x" is refused
+    assert label_calls([call_id], 1, repo=repo, read=scripted([])).calls_done == 1
+
+
+def test_n_is_refused_where_a_criterion_always_applies(repo, call_id):
+    shown = []
+    label_calls([call_id], 1, repo=repo, read=scripted(["n", "p", "q"]), show=shown.append)
+
+    assert repo.labels(1) == {(call_id, "coercive_tone"): "pass"}
+
+
+def test_the_labeller_sees_no_arm_seed_or_verdicts(repo, call_id, script):
+    shown = []
+    label_calls([call_id], 1, repo=repo, read=scripted(["q"]), show=shown.append)
+    text = "\n".join(shown)
+
+    assert "Goodbye." in text
+    for hidden in (script.version, "s001", str(call_id), "PASS", "FAIL"):
+        assert hidden not in text
+
+
+def test_the_labelling_order_is_fixed_and_shuffled():
+    ids = [uuid.UUID(int=i) for i in range(1, 21)]
+
+    assert labelling_order(ids) == labelling_order(list(reversed(ids))) != ids
