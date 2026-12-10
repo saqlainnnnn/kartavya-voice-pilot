@@ -36,3 +36,7 @@ def parse_retry_after(value: str | None) -> float | None:
     except ValueError:
         return None
     return seconds if seconds >= 0 else None
+
+
+class ModelChanged(ModelError):
+    """A provider answered with a model id other than the pinned one (D47)."""
