@@ -38,6 +38,7 @@ from kartavya.labelling.split import (
 )
 from kartavya.llm.config import MissingApiKey, ModelsConfig
 from kartavya.reports.capacity import Limits
+from kartavya.reports.judge import render_judge
 from kartavya.reports.pilot import PilotInputs, render_pilot
 from kartavya.reports.scope import NotAMetricRun, check_metric_run
 from kartavya.runner.launch import (
@@ -426,3 +427,10 @@ def report_pilot(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     typer.echo(f"Wrote {path}")
+
+
+@report_app.command("judge")
+def report_judge() -> None:
+    """Print the latest held-out Judge results, the held-out look count and self-agreement."""
+    repo = _repo()
+    typer.echo(render_judge(repo.heldout_evals(), repo.labels(1), repo.labels(2)), nl=False)

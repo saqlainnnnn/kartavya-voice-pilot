@@ -4,6 +4,7 @@ Needs a round 1 Label on every criterion and a jN Verdict for every call in the 
 the configured Judge model.
 """
 
+import math
 import uuid
 from typing import Any
 
@@ -46,6 +47,9 @@ def validate(
 def as_record(evals: list[CriterionEval]) -> dict[str, Any]:
     """The results as JSON, for `heldout_evals.result`."""
 
+    def num(x: float) -> float | None:  # JSONB has no NaN
+        return None if math.isnan(x) else x
+
     def prop(p: Proportion | None) -> dict[str, Any] | None:
         return None if p is None else {"k": p.k, "n": p.n, "low": p.low, "high": p.high}
 
@@ -57,7 +61,7 @@ def as_record(evals: list[CriterionEval]) -> dict[str, Any]:
             "tnr": prop(e.tnr),
             "kappa": None
             if e.kappa is None
-            else {"kappa": e.kappa.kappa, "low": e.kappa.low, "high": e.kappa.high},
+            else {"kappa": num(e.kappa.kappa), "low": num(e.kappa.low), "high": num(e.kappa.high)},
             "unknown": prop(e.unknown),
         }
         for e in evals
