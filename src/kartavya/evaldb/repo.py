@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from kartavya.evaldb.models import (
     CallRow,
     GraderResultRow,
     HiddenProfileRow,
+    LabelRow,
     LoanSnapshotRow,
     ModelCacheRow,
     RunRow,
@@ -321,6 +322,29 @@ class EvalRepo:
                 StoredVerdict(r.criterion, r.verdict, r.reason, list(r.evidence_turns))
                 for r in session.scalars(query)
             ]
+
+    def save_label(self, call_id: uuid.UUID, criterion: str, round_: int, value: str) -> None:
+        """Store a Label as it's given; answering the same question again replaces it."""
+        statement = insert(LabelRow).values(
+            call_id=call_id, criterion=criterion, round=round_, value=value
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=["call_id", "criterion", "round"],
+            set_={"value": value, "created_at": func.now()},
+        )
+        with Session(self._engine) as session, session.begin():
+            session.execute(statement)
+
+    def labels(self, round_: int) -> dict[tuple[uuid.UUID, str], str]:
+        """Every Label of a round: {(call id, criterion): value}."""
+        query = select(LabelRow).where(LabelRow.round == round_)
+        with Session(self._engine) as session:
+            return {(r.call_id, r.criterion): r.value for r in session.scalars(query)}
+
+    def last_label_at(self, round_: int) -> datetime | None:
+        query = select(func.max(LabelRow.created_at)).where(LabelRow.round == round_)
+        with Session(self._engine) as session:
+            return session.scalar(query)
 
     def load_call(self, call_id: uuid.UUID) -> CallRecord:
         with Session(self._engine) as session:

@@ -179,3 +179,20 @@ class VerdictRow(Base):
     evidence_turns: Mapped[list[int]] = mapped_column(ARRAY(Integer))
     usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class LabelRow(Base):
+    """A human Label per (call, criterion, round), D54, D58. Round 1 is the first pass,
+    round 2 the blind relabel; `persona_fidelity` is the Persona spot-check."""
+
+    __tablename__ = "labels"
+    __table_args__ = (
+        CheckConstraint("value IN ('pass', 'fail', 'na')", name="labels_value_check"),
+        CheckConstraint("round IN (1, 2)", name="labels_round_check"),
+    )
+
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), primary_key=True)
+    criterion: Mapped[str] = mapped_column(primary_key=True)
+    round: Mapped[int] = mapped_column(primary_key=True)
+    value: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
