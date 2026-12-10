@@ -1,0 +1,26 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {"thought": true, "text": "The borrower confirmed; I should check dues."},
+          {"functionCall": {"name": "verify_identity", "args": {"dob": "1990-04-12"}},
+           "thoughtSignature": "c2lnLW9uZQ=="},
+          {"functionCall": {"name": "get_dues", "args": {}}}
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 812,
+    "candidatesTokenCount": 41,
+    "thoughtsTokenCount": 120,
+    "cachedContentTokenCount": 0,
+    "totalTokenCount": 973
+  },
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "abc123"
+}

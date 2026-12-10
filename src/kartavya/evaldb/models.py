@@ -37,6 +37,7 @@ class SeedRow(Base):
     kind: Mapped[str]
     expected_gate: Mapped[str]
     expected_gate_code: Mapped[str | None]
+    set_name: Mapped[str] = mapped_column(index=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
 
 

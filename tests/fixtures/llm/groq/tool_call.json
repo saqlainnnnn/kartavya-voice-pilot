@@ -1,0 +1,23 @@
+{
+  "id": "chatcmpl-1",
+  "object": "chat.completion",
+  "created": 1765400000,
+  "model": "openai/gpt-oss-120b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "reasoning": "Need to check dues.",
+        "tool_calls": [
+          {"id": "call_a1", "type": "function", "function": {"name": "get_dues", "arguments": "{}"}},
+          {"id": "call_a2", "type": "function", "function": {"name": "record_promise", "arguments": "{\"amount_rupees\": 4523.5, "}}
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {"prompt_tokens": 700, "completion_tokens": 60, "total_tokens": 760,
+            "prompt_tokens_details": {"cached_tokens": 256}}
+}

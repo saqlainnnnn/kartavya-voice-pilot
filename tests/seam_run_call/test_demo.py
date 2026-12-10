@@ -108,6 +108,8 @@ def test_every_demo_call_gets_its_own_run(cli, repo):
         (["call", "--seed", "demo"], "--fake"),
         (["call", "--seed", "s001", "--fake"], "only plays the demo seed"),
         (["seed"], "--demo"),
+        (["seed", "--demo", "--set", "pilot"], "either --demo or --set"),
+        (["seed", "--set", "my-set"], "no '-'"),
     ],
 )
 def test_unsupported_choices_are_refused_plainly(cli, args, message):
@@ -119,3 +121,17 @@ def test_unsupported_choices_are_refused_plainly(cli, args, message):
 def test_both_sides_migrate_from_the_command_line(cli):
     assert "Loan database migrated" in invoke(cli, "migrate", target=loan_app)
     assert "Eval database migrated" in invoke(cli, "migrate")
+
+
+@pytest.mark.parametrize(
+    ("runner_key", "message"),
+    [("", "LOAN_RUNNER_KEY is not set"), ("some-key", "isn't reachable at http://127.0.0.1:9")],
+)
+def test_seeding_a_set_needs_the_served_loan_system(cli, monkeypatch, runner_key, message):
+    monkeypatch.setenv("LOAN_SYSTEM_URL", "http://127.0.0.1:9")  # nothing listens there
+    monkeypatch.setenv("LOAN_RUNNER_KEY", runner_key)
+
+    result = cli.invoke(app, ["seed", "--set", "pilot", "--count", "2"])
+
+    assert result.exit_code != 0
+    assert message in result.output

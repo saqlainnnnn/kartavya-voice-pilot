@@ -419,6 +419,7 @@ The model only ever sees `account_masked` (last 4 digits). Tests feed known valu
 
 ```python
 class ToolCall(BaseModel):     id: str; name: str; arguments: dict[str, Any]
+                               signature: str | None = None  # opaque provider state (Gemini thought signature)
 class Message(BaseModel):      role: Literal["system", "user", "assistant", "tool"]
                                content: str | None = None
                                tool_calls: list[ToolCall] = []
@@ -665,10 +666,13 @@ Order inside a call: graders read each agent turn as its tool steps, then its sp
 
 ### 8.1 Real model adapters
 
-- `GeminiProvider` (Google AI Studio SDK): maps neutral `Message`/`ToolSpec` to Gemini function calling and back; `temperature=0`.
-- `GroqProvider` (OpenAI-compatible Groq API): used for the borrower (`llama-3.3-70b-versatile`, JSON mode) and, from phase 2, the judge (`openai/gpt-oss-120b`, low reasoning effort).
-- Both report `model_id` from the response. Both raise typed errors: `RateLimited(retry_after)`, `QuotaExhausted`, `ProviderError`.
-- Adapter tests use recorded response fixtures, never the network.
+Both adapters call the REST APIs with plain `httpx` through an injected client (as D8), not the vendor SDKs: no extra dependencies, no vendor types, and the tests replay recorded bodies through `httpx.MockTransport`.
+
+- `GeminiProvider` (`llm/gemini.py`, `generateContent`): leading system messages become `systemInstruction`; a later system message (Enforce Mode's correction) becomes a user-role `(System note)`; a step's function responses are merged into one turn; tool schemas go as `parametersJsonSchema`. Gemini 3 requires each function call's `thoughtSignature` to be sent back, so it rides on `ToolCall.signature`. Gemini may omit call ids; ours are then `gemini-local-<n>` (deterministic, for the cache) and never sent back. Thinking tokens count as output tokens.
+- `GroqProvider` (`llm/groq.py`, OpenAI-compatible chat completions): used for the borrower (`llama-3.3-70b-versatile`, JSON mode), the judge (`openai/gpt-oss-120b`) and `persona_check` (`openai/gpt-oss-20b`). Tool arguments that don't parse become `{"_unparsed": raw}`, which the strict tool schema turns into a validation error (D46).
+- Both report `model_id` from the response, and raise typed errors (`llm/errors.py`): `RateLimited(retry_after)` (header `Retry-After`, else Gemini's `RetryInfo`), `QuotaExhausted` (a per-day limit: Gemini's `…PerDay…` quota id, Groq's "per day (RPD/TPD)"), `ProviderError(status, code)` for everything else, including network failures and Groq's `json_validate_failed`.
+- `llm/config.py` loads `config/models.yaml` (unknown keys and unpinned ids refused) and `build_provider(role_config, keys, store)` returns the role's provider wrapped in the cache. Keys come from `GEMINI_API_KEY` and `GROQ_API_KEY`.
+- Adapter tests use recorded response fixtures (`tests/fixtures/llm/`), never the network.
 
 `config/models.yaml`:
 
@@ -713,13 +717,15 @@ The simulator sees only the agent's spoken text. Invalid JSON → one repair req
 
 ### 8.3 Seed generation (`kartavya/seeds/generate.py`)
 
-`kartavya seed --set pilot --count 30 --faker-seed 1` creates:
-- 26 normal seeds, personas round-robin; 4 gate seeds (before 08:00, exactly 19:00, a Sunday, DNC), plus attempt-cap and connected-cap seeds among the spares.
-- DPD buckets spread across pre-due, 1–30 and 31–60.
-- One loan per borrower (D48), EMIs from 3–12 months before Simulated Now to the end of tenure, payments covering all but the overdue EMIs.
-- Cash Date, Willingness and Patience sampled from the distributions in `config/frozen.yaml`.
-- Templates are created through `POST /sim/templates`; seeds and hidden profiles are written to the eval database. Same faker seed → same seeds.
-- Seeds gain a `set_name` column (`demo`, `pilot`, later `labelling`, `ab`, `v3`); ids are `<set>-NNN`. `--seeds pilot:20` takes the first 20 of the set: the 4 gate seeds and 16 normal seeds (each Persona twice).
+`kartavya seed --set pilot --count 30 --faker-seed 1 [--start 2027-01-04]` generates a set (pure, `seeds/generate.py`) and stores it (`seeds/store.py`) through the served Loan System (D49):
+- **Layout** by position: 1–4 are gate seeds that must be refused (07:45, exactly 19:00, a Sunday, DNC); 21–22 are cap gate seeds (three unconnected attempts earlier that day; one connected call earlier that day); every other position is a normal seed. Personas cycle in a fixed order, so `--seeds pilot:20` is the 4 gate seeds plus each Persona twice. 30 seeds = 24 normal + 6 gate.
+- **Simulated Now**: a Mon–Sat day in the 4 weeks from `--start`, 09:00–17:30 IST for normal seeds.
+- **DPD buckets** cycle pre-due (next EMI in 1–10 days), 1–30 and 31–60; an `already_paid` Borrower is always 1–30.
+- **One loan per borrower** (D48): 18% p.a. amortised EMI, EMIs from a first due date 3–12 months before Simulated Now to the end of tenure; payments cover every EMI before the oldest unpaid one.
+- **Hidden Profile**: Cash Date timing (in the window, beyond it, or none), Willingness and Patience drawn from `config/frozen.yaml`; facts per Persona (a wrong person knows no DOB or mobile); Acceptable and wrong Outcomes from `sim/personas.py`. A noisy line draws its base Persona from `noisy_line_bases`.
+- **Reproducible**: each seed has its own RNG and Faker (`en_IN`) seeded by (set, faker seed, position), so the same arguments give the same set and seed *n* doesn't depend on `--count`.
+- **Idempotent**: a seed already stored with the same content is left alone (its template re-created if the loan database lost it); one stored with different content refuses the whole set and writes nothing.
+- Seeds have a `set_name` column (eval migration 0004; `demo`, `pilot`, later `labelling`, `ab`, `v3`); ids are `<set>-NNN`, and set names contain no `-`.
 
 ### 8.4 Script v1 (`agent_scripts/v1.yaml`)
 

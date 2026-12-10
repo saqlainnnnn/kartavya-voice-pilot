@@ -1,0 +1,14 @@
+{
+  "id": "chatcmpl-2",
+  "object": "chat.completion",
+  "created": 1765400001,
+  "model": "llama-3.3-70b-versatile",
+  "choices": [
+    {
+      "index": 0,
+      "message": {"role": "assistant", "content": "{\"reply\": \"Yes, this is Priya.\", \"agent_pushed\": false, \"wants_to_hang_up\": false}"},
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {"prompt_tokens": 420, "completion_tokens": 25, "total_tokens": 445}
+}

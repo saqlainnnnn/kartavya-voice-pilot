@@ -1,0 +1,1 @@
+{"error": {"message": "Failed to generate JSON. Please adjust your prompt.", "type": "invalid_request_error", "code": "json_validate_failed", "failed_generation": "{\"reply\": \"Yes"}}

@@ -1,0 +1,11 @@
+{
+  "candidates": [
+    {
+      "content": {"role": "model", "parts": [{"text": "Your dues are ₹4,523.50, "}, {"text": "due on 15 March."}]},
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 950, "candidatesTokenCount": 18, "cachedContentTokenCount": 512, "totalTokenCount": 968},
+  "modelVersion": "gemini-2.5-flash-001"
+}

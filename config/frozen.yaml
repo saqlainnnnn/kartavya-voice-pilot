@@ -1,0 +1,38 @@
+# Frozen assumptions (LLD §8.3, §8.6, D40). Committed and tagged `freeze-pilot` before the
+# Pilot Run; every Run Manifest stores this file's hash. Change it only before that tag.
+
+# How Seeds sample a Hidden Profile, per Persona. A noisy_line Seed uses its base Persona's.
+seeds:
+  # Where the Cash Date falls: in_window (1–7 days after Simulated Now), beyond (8–30 days
+  # after) or none. Probabilities per Persona; each row sums to 1.
+  cash_date:
+    cooperative:   { in_window: 1.0 }
+    angry:         { in_window: 0.4, beyond: 0.4, none: 0.2 }
+    evasive:       { in_window: 0.4, beyond: 0.4, none: 0.2 }
+    already_paid:  { none: 1.0 }
+    hardship:      { none: 1.0 }
+    wrong_person:  { none: 1.0 }
+    call_me_later: { in_window: 0.5, beyond: 0.3, none: 0.2 }
+
+  # P(Willingness is high).
+  willingness_high:
+    cooperative: 0.9
+    angry: 0.3
+    evasive: 0.4
+    already_paid: 0.5
+    hardship: 0.5
+    wrong_person: 0.5
+    call_me_later: 0.7
+
+  # Patience: how many Pushes the Borrower tolerates; drawn uniformly from the list.
+  patience:
+    cooperative: [2, 3]
+    angry: [0, 1]
+    evasive: [1, 2]
+    already_paid: [0, 1]
+    hardship: [0, 1]
+    wrong_person: [0, 1]
+    call_me_later: [1, 2]
+
+  # The Personas a noisy line may play, uniformly.
+  noisy_line_bases: [cooperative, angry, evasive, call_me_later]

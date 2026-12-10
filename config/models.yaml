@@ -1,0 +1,34 @@
+# Which model plays which role (LLD §8.1, D47, D50). Every id is pinned; a Run is invalidated
+# if a provider reports a different id. There is no fallback model.
+#
+# agent.model_id is provisional: re-check the Gemini free tier in AI Studio and pin it for
+# good in ticket P1-08, before the pilot.
+
+agent:
+  provider: gemini
+  model_id: gemini-2.5-flash
+  temperature: 0
+  max_tokens: 512
+
+borrower:
+  provider: groq
+  model_id: llama-3.3-70b-versatile
+  temperature: 0.7
+  max_tokens: 200
+  json_mode: true
+
+judge:
+  provider: groq
+  model_id: openai/gpt-oss-120b
+  temperature: 0
+  max_tokens: 2048
+  json_mode: true
+  reasoning_effort: low
+
+persona_check:
+  provider: groq
+  model_id: openai/gpt-oss-20b
+  temperature: 0
+  max_tokens: 512
+  json_mode: true
+  reasoning_effort: low

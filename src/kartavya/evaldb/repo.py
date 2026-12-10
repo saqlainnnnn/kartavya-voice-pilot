@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
 from kartavya.evaldb.models import (
@@ -163,6 +164,12 @@ class EvalRepo:
             query = query.where(CallRow.run_id == run_id)
         with Session(self._engine) as session:
             return list(session.scalars(query))
+
+    def find_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile] | None:
+        try:
+            return self.load_seed(seed_id)
+        except NoResultFound:
+            return None
 
     def load_seed(self, seed_id: str) -> tuple[Seed, HiddenProfile]:
         with Session(self._engine) as session:

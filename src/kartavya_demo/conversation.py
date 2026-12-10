@@ -62,6 +62,7 @@ def seed(template_borrower_id: uuid.UUID) -> Seed:
         template_borrower_id=template_borrower_id,
         simulated_now=SIMULATED_NOW,
         persona="cooperative",
+        set_name="demo",
     )
 
 
