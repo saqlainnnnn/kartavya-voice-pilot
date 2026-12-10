@@ -18,6 +18,7 @@ from kartavya.graders.stored import grade_stored
 from kartavya.llm.config import MissingApiKey, ModelsConfig
 from kartavya.reports.capacity import Limits
 from kartavya.reports.pilot import PilotInputs, render_pilot
+from kartavya.reports.scope import NotAMetricRun, check_metric_run
 from kartavya.runner.launch import (
     LaunchError,
     load_pairs,
@@ -219,8 +220,11 @@ def report_pilot(
     repo = _repo()
     try:
         run_ref, manifest, status = repo.load_run(run)
+        check_metric_run(run_ref.name, run_ref.kind)
     except NoResultFound:
         _fail(f"No run {run}.")
+    except NotAMetricRun as exc:
+        _fail(str(exc))
     calls = []
     for call_id in repo.calls_for_run(run):
         call = repo.load_call(call_id)

@@ -79,3 +79,14 @@ def test_an_unknown_run_is_refused(test_databases, monkeypatch):
     )
 
     assert result.exit_code == 2 and "No run" in result.output
+
+
+def test_a_labelling_run_is_refused(repo, test_databases, monkeypatch):
+    monkeypatch.setenv("EVAL_DATABASE_URL", test_databases.eval_app)
+    run_ref = repo.create_run(name="labelling", kind="labelling", manifest={})
+
+    result = CliRunner().invoke(
+        app, ["report", "pilot", "--run", str(run_ref.id), "--limits", str(LIMITS)]
+    )
+
+    assert result.exit_code == 2 and "no report metric reads it" in result.output
