@@ -163,3 +163,12 @@ def test_the_persona_check_shows_the_card_and_only_borrower_lines(
     assert result.exit_code == 0, result.output
     assert PERSONAS["cooperative"].card in result.output and "Goodbye." not in result.output
     assert repo.labels(1) == {(call_id, "persona_fidelity"): "fail"}
+
+
+def test_a_persona_check_is_stored_once_per_model_and_prompt(repo, call_id):
+    assert repo.save_persona_check(call_id, "m", "h1", verdict="pass", reason="r", usage=None)
+    assert not repo.save_persona_check(call_id, "m", "h1", verdict="fail", reason="r", usage=None)
+    repo.save_persona_check(call_id, "m", "h2", verdict="fail", reason="r", usage=None)
+
+    assert repo.persona_checks("m", "h1") == {call_id: "pass"}
+    assert repo.persona_checks("m", "h2") == {call_id: "fail"}

@@ -209,3 +209,22 @@ class HeldoutEvalRow(Base):
     model_id: Mapped[str]
     result: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class PersonaCheckRow(Base):
+    """One persona-fidelity check per (call, model, prompt hash), D59. Never overwritten."""
+
+    __tablename__ = "persona_checks"
+    __table_args__ = (
+        CheckConstraint(
+            "verdict IN ('pass', 'fail', 'unknown')", name="persona_checks_verdict_check"
+        ),
+    )
+
+    call_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calls.id"), primary_key=True)
+    model_id: Mapped[str] = mapped_column(primary_key=True)
+    prompt_hash: Mapped[str] = mapped_column(primary_key=True)
+    verdict: Mapped[str]
+    reason: Mapped[str] = mapped_column(Text)
+    usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())

@@ -22,6 +22,7 @@ from kartavya.evaldb.models import (
     LabelRow,
     LoanSnapshotRow,
     ModelCacheRow,
+    PersonaCheckRow,
     RunRow,
     SeedRow,
     TurnRow,
@@ -353,6 +354,41 @@ class EvalRepo:
                 HeldoutEval(r.prompt_version, r.prompt_hash, r.model_id, r.result, r.created_at)
                 for r in session.scalars(query)
             ]
+
+    def save_persona_check(
+        self,
+        call_id: uuid.UUID,
+        model_id: str,
+        prompt_hash: str,
+        *,
+        verdict: str,
+        reason: str,
+        usage: dict[str, Any] | None,
+    ) -> bool:
+        """Store a check unless this (call, model, prompt hash) has one. True if stored."""
+        statement = (
+            insert(PersonaCheckRow)
+            .values(
+                call_id=call_id,
+                model_id=model_id,
+                prompt_hash=prompt_hash,
+                verdict=verdict,
+                reason=reason,
+                usage=usage,
+            )
+            .on_conflict_do_nothing()
+            .returning(PersonaCheckRow.call_id)
+        )
+        with Session(self._engine) as session, session.begin():
+            return session.execute(statement).first() is not None
+
+    def persona_checks(self, model_id: str, prompt_hash: str) -> dict[uuid.UUID, str]:
+        """{call id: verdict} for every call checked with this model and prompt."""
+        query = select(PersonaCheckRow).where(
+            PersonaCheckRow.model_id == model_id, PersonaCheckRow.prompt_hash == prompt_hash
+        )
+        with Session(self._engine) as session:
+            return {r.call_id: r.verdict for r in session.scalars(query)}
 
     def save_label(self, call_id: uuid.UUID, criterion: str, round_: int, value: str) -> None:
         """Store a Label as it's given; answering the same question again replaces it."""
