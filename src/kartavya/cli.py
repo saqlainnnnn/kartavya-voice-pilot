@@ -54,6 +54,7 @@ from kartavya.runner.run import execute_run
 from kartavya.seeds.select import SeedSelectionError
 from kartavya.served import LoanSystemUnavailable, served_loan_connection
 from kartavya.settings import VendorSettings
+from kartavya.simcheck.persona_check import check_run
 
 app = typer.Typer(help="Kartavya Voice Pilot: run, grade and inspect simulated Calls.")
 
@@ -251,6 +252,42 @@ def judge(
     typer.echo(
         f"Judged {summary.judged} calls with {prompt}; {summary.skipped} skipped "
         f"(already judged or no turns), {len(summary.failed)} failed."
+    )
+    for call_id, error in summary.failed:
+        typer.echo(f"  {call_id}: {error}", err=True)
+    if summary.stopped == "quota":
+        typer.echo("Stopped: the daily quota is used up. Run the same command again to resume.")
+    elif summary.stopped == "model_changed":
+        _fail(f"Stopped: {summary.reason}")
+
+
+@app.command("persona-check")
+def persona_check(
+    run: Annotated[uuid.UUID, typer.Option(help="The run whose Borrowers to check.")],
+) -> None:
+    """Check every Call's Borrower against its Persona card; resumes where the last pass stopped."""
+    repo = _repo()
+    try:
+        repo.load_run(run)
+    except NoResultFound:
+        _fail(f"No run {run}.")
+    models = ModelsConfig.load()
+    try:
+        provider = role_provider(
+            models.persona_check, VendorSettings().provider_keys(), repo.model_cache()
+        )
+    except MissingApiKey as exc:
+        _fail(str(exc))
+    summary = check_run(
+        run,
+        repo=repo,
+        provider=provider,
+        model_id=models.persona_check.model_id,
+        params=models.persona_check.params(),
+    )
+    typer.echo(
+        f"Checked {summary.checked} calls; {summary.skipped} skipped "
+        f"(already checked or no turns), {len(summary.failed)} failed."
     )
     for call_id, error in summary.failed:
         typer.echo(f"  {call_id}: {error}", err=True)

@@ -3,7 +3,9 @@
 import json
 
 import pytest
+from typer.testing import CliRunner
 
+from kartavya.llm.config import ModelsConfig
 from kartavya.llm.errors import QuotaExhausted
 from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import ModelResponse, Params, Usage
@@ -11,6 +13,7 @@ from kartavya.runner.run import execute_run
 from kartavya.sim.borrower import ScriptedBorrower
 from kartavya.sim.personas import PERSONAS
 from kartavya.simcheck.persona_check import PROMPT, PROMPT_HASH, check_run
+from kartavya_demo.cli import app
 from tests.seam_run_call.conftest import say
 
 GOODBYE = say("Sorry to trouble you. Goodbye.", ("end_call", {"outcome": "WRONG_PARTY"}))
@@ -76,3 +79,15 @@ def test_quota_stops_and_another_model_stores_nothing(repo, run_id):
 
     assert stopped.stopped == "quota" and drifted.stopped == "model_changed"
     assert repo.persona_checks("checker", PROMPT_HASH) == {}
+
+
+def test_the_command_checks_a_run_and_says_what_it_did(repo, run_id, test_databases, monkeypatch):
+    monkeypatch.setenv("EVAL_DATABASE_URL", test_databases.eval_app)
+    model_id = ModelsConfig.load().persona_check.model_id
+    fake = ScriptedFakeProvider(lambda m: reply(model_id=model_id))
+    monkeypatch.setattr("kartavya.cli.role_provider", lambda *args: fake)
+
+    result = CliRunner().invoke(app, ["persona-check", "--run", str(run_id)])
+
+    assert result.exit_code == 0, result.output
+    assert "Checked 2 calls; 0 skipped" in result.output
