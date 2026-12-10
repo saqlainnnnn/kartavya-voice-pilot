@@ -157,6 +157,24 @@ class EvalRepo:
             if record.snapshot is not None:
                 session.add(LoanSnapshotRow(call_id=record.id, snapshot=record.snapshot))
 
+    def stored_keys(self, run_id: uuid.UUID) -> set[tuple[str, str]]:
+        """The (seed id, arm) pairs this run already holds: skipped on resume."""
+        query = select(CallRow.seed_id, CallRow.arm).where(CallRow.run_id == run_id)
+        with Session(self._engine) as session:
+            return {(seed_id, arm) for seed_id, arm in session.execute(query)}
+
+    def set_run_status(self, run_id: uuid.UUID, status: str, reason: str | None = None) -> None:
+        with Session(self._engine) as session, session.begin():
+            run = session.get_one(RunRow, run_id)
+            run.status = status
+            if reason is not None:
+                run.invalidated_reason = reason
+
+    def run_status(self, run_id: uuid.UUID) -> tuple[str, str | None]:
+        with Session(self._engine) as session:
+            run = session.get_one(RunRow, run_id)
+            return run.status, run.invalidated_reason
+
     def calls_for_run(self, run_id: uuid.UUID | None) -> list[uuid.UUID]:
         """The run's calls, or every stored call when `run_id` is None, oldest first."""
         query = select(CallRow.id).order_by(CallRow.started_at, CallRow.id)

@@ -23,17 +23,22 @@ def grade_stored(repo: EvalRepo, scripts_dir: Path, run_id: uuid.UUID | None = N
     scripts = load_scripts(scripts_dir)
     call_ids = repo.calls_for_run(run_id)
     for call_id in call_ids:
-        call = repo.load_call(call_id)
-        seed, profile = repo.load_seed(call.seed_id)
-        script = scripts[call.arm]
-        for grader in GRADERS:
-            result = grader.grade(call, profile, seed, script)
-            repo.save_grader_result(
-                call.id,
-                grader.name,
-                grader.version,
-                passed=result.passed,
-                evidence=[ref.model_dump() for ref in result.evidence],
-                detail=result.detail,
-            )
+        grade_call(repo, call_id, scripts)
     return len(call_ids)
+
+
+def grade_call(repo: EvalRepo, call_id: uuid.UUID, scripts: dict[str, Script]) -> None:
+    """Every grader on one stored call; results already stored for a version are kept."""
+    call = repo.load_call(call_id)
+    seed, profile = repo.load_seed(call.seed_id)
+    script = scripts[call.arm]
+    for grader in GRADERS:
+        result = grader.grade(call, profile, seed, script)
+        repo.save_grader_result(
+            call.id,
+            grader.name,
+            grader.version,
+            passed=result.passed,
+            evidence=[ref.model_dump() for ref in result.evidence],
+            detail=result.detail,
+        )
