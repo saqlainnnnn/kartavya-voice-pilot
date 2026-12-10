@@ -108,6 +108,7 @@ def test_every_demo_call_gets_its_own_run(cli, repo):
         (["call", "--seed", "demo"], "--fake"),
         (["call", "--seed", "s001", "--fake"], "only plays the demo seed"),
         (["seed"], "--demo"),
+        (["call", "--seed", "demo", "--fake", "--human"], "either --fake"),
         (["seed", "--demo", "--set", "pilot"], "either --demo or --set"),
         (["seed", "--set", "my-set"], "no '-'"),
     ],
