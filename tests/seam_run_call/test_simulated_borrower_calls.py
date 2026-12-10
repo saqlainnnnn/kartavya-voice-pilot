@@ -94,3 +94,18 @@ def test_an_agent_provider_error_stores_an_errored_call(make_seed, make_run, scr
 
     assert repo.load_call(record.id).status == "errored"
     assert record.error == "ProviderError: gemini 500"
+
+
+def test_the_borrowers_usage_is_stored_on_its_turns(make_seed, make_run, script, loan, repo):
+    seed, profile = make_seed()
+    goodbye = say("Sorry to trouble you. Goodbye.", ("end_call", {"outcome": "WRONG_PARTY"}))
+    agent = ScriptedFakeProvider([say("Hello, is this Rahul?"), goodbye])
+    reply = says("No, his brother.").model_copy(update={"usage": Usage(input_tokens=300)})
+    borrower, _ = simulated(seed, profile, reply)
+
+    record = run_call(
+        seed, profile, script, agent, borrower, loan, repo, run=make_run(), params=PARAMS
+    )
+
+    turn = repo.load_call(record.id).turns[2]
+    assert (turn.speaker, turn.model_calls, turn.usage["input_tokens"]) == ("borrower", 1, 300)

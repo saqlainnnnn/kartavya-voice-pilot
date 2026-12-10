@@ -85,3 +85,15 @@ def test_other_provider_errors_propagate():
     sim = SimulatedBorrower(Down(), PROFILE, date(2026, 12, 14), PARAMS)
     with pytest.raises(ProviderError):
         sim.reply("Rahul?")
+
+
+def test_usage_and_model_calls_are_summed_over_the_repair():
+    usage = Usage(input_tokens=100, output_tokens=10)
+    bad = ModelResponse(text="x", usage=usage, model_id="fake", finish_reason="stop")
+    good = ModelResponse(text=GOOD, usage=usage, model_id="fake", finish_reason="stop")
+    sim, _ = borrower(bad, good)
+
+    reply = sim.reply("Rahul?")
+
+    assert reply.model_calls == 2
+    assert (reply.usage.input_tokens, reply.usage.output_tokens) == (200, 20)

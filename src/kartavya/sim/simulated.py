@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from kartavya.llm.errors import ProviderError
 from kartavya.llm.provider import ModelProvider
-from kartavya.llm.types import Message, Params
+from kartavya.llm.types import Message, Params, Usage
 from kartavya.sim.borrower import OPENING, BorrowerReply
 from kartavya.sim.profile import HiddenProfile
 from kartavya.sim.prompt import system_prompt
@@ -48,6 +48,7 @@ class SimulatedBorrower:
 
     def reply(self, agent_text: str) -> BorrowerReply:
         self.messages.append(Message(role="user", content=agent_text))
+        self._usage, self._calls = Usage(), 0
         raw, parsed = self._ask(self.messages)
         if parsed is None:
             repair = [
@@ -63,15 +64,19 @@ class SimulatedBorrower:
             text=parsed.reply.strip(),
             agent_pushed=parsed.agent_pushed,
             wants_to_hang_up=parsed.wants_to_hang_up,
+            usage=self._usage,
+            model_calls=self._calls,
         )
 
     def _ask(self, messages: list[Message]) -> tuple[str, _Reply | None]:
         try:
+            self._calls += 1
             response = self._provider.complete(messages, None, self._params)
         except ProviderError as exc:
             if exc.code == "json_validate_failed":  # Groq's JSON mode check failed
                 return str(exc), None
             raise
+        self._usage = self._usage + response.usage
         raw = response.text or ""
         try:
             return raw, _Reply.model_validate_json(raw)

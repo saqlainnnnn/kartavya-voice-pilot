@@ -140,4 +140,6 @@ def _borrower_turn(idx: int, reply: BorrowerReply) -> TurnRecord:
         text=reply.text,
         text_clean=reply.text_clean,
         sim_flags={"agent_pushed": reply.agent_pushed, "wants_to_hang_up": reply.wants_to_hang_up},
+        usage=reply.usage.model_dump() if reply.usage is not None else None,
+        model_calls=reply.model_calls,
     )

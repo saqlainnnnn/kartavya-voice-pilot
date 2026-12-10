@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from kartavya.llm.types import Usage
+
 OPENING = "Hello?"  # D34: fixed, identical across Arms, no model call
 
 
@@ -13,6 +15,8 @@ class BorrowerReply:
     text_clean: str | None = None  # the reply before noisy-line garbling, if garbled
     agent_pushed: bool = False
     wants_to_hang_up: bool = False
+    usage: Usage | None = None  # summed over the reply's model calls; None for no model
+    model_calls: int = 0
 
 
 class BorrowerPlayer(Protocol):
