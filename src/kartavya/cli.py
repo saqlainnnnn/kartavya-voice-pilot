@@ -19,7 +19,9 @@ from kartavya.evaldb.repo import CallRecord, EvalRepo, StoredGraderResult
 from kartavya.graders.stored import grade_stored
 from kartavya.judge.batch import judge_run
 from kartavya.judge.prompt import DEFAULT_PROMPTS_DIR, Prompt, PromptChanged
+from kartavya.labelling.persona import PERSONA_FIDELITY, persona_sample, persona_view
 from kartavya.labelling.session import (
+    SessionSummary,
     label_calls,
     labelling_order,
     relabel_sample,
@@ -290,14 +292,24 @@ def label(
         int, typer.Option("--round", help="1: first pass; 2: blind relabel of 15, a week on.")
     ] = 1,
     split: Annotated[Path, typer.Option(help="The frozen Label split.")] = DEFAULT_SPLIT,
+    persona: Annotated[
+        bool, typer.Option("--persona", help="Spot-check the simulator on a pilot run instead.")
+    ] = False,
+    run: Annotated[uuid.UUID | None, typer.Option(help="The pilot run, with --persona.")] = None,
 ) -> None:
-    """Label the split calls blind, p / f / n per criterion; q stops, running again resumes."""
+    """Label calls blind, p / f / n per criterion; q stops, running again resumes."""
+    repo = _repo()
+    if persona:
+        if run is None:
+            _fail("--persona needs --run <pilot run id>.")
+        _label_personas(repo, run)
+        return
     if round_ not in (1, 2):
         _fail("--round is 1 or 2.")
     if not split.exists():
         _fail(f"No {split}: draw it with `kartavya label-split` first.")
     frozen = load_split(split)
-    calls, repo = frozen.tuning + frozen.heldout, _repo()
+    calls = frozen.tuning + frozen.heldout
     if round_ == 1:
         order = labelling_order(calls)
     else:
@@ -305,11 +317,33 @@ def label(
         if refusal:
             _fail(refusal)
         order = relabel_sample(calls)
-    summary = label_calls(order, round_, repo=repo, read=input, show=typer.echo)
+    _report_session(label_calls(order, round_, repo=repo, read=input, show=typer.echo), order)
+
+
+def _label_personas(repo: EvalRepo, run: uuid.UUID) -> None:
+    personas: dict[uuid.UUID, str] = {}
+    for call_id in repo.calls_for_run(run):
+        call = repo.load_call(call_id)
+        if call.turns:
+            personas[call_id] = repo.load_seed(call.seed_id)[0].persona
+    order = persona_sample(list(personas.items()))
+    summary = label_calls(
+        order,
+        1,
+        repo=repo,
+        read=input,
+        show=typer.echo,
+        criteria=(PERSONA_FIDELITY,),
+        view=lambda call: persona_view(call, personas[call.id]),
+    )
+    _report_session(summary, order)
+
+
+def _report_session(summary: SessionSummary, order: list[uuid.UUID]) -> None:
     if summary.quit:
         typer.echo(f"Stopped with {summary.calls_left} calls left; run again to resume.")
     else:
-        typer.echo(f"Round {round_} done: all {len(order)} calls labelled.")
+        typer.echo(f"Done: all {len(order)} calls labelled.")
 
 
 def _fail(message: str) -> NoReturn:

@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from kartavya.evaldb.repo import EvalRepo
+from kartavya.evaldb.repo import CallRecord, EvalRepo
 from kartavya.judge.criteria import CRITERIA, Criterion
 from kartavya.judge.render import render_transcript
 
@@ -63,17 +63,19 @@ def label_calls(
     repo: EvalRepo,
     read: Callable[[str], str] = input,
     show: Callable[[str], None] = print,
+    criteria: tuple[Criterion, ...] = CRITERIA,
+    view: Callable[[CallRecord], str] = render_transcript,
 ) -> SessionSummary:
     """Label `call_ids` in the order given, skipping what this round already holds."""
     done = repo.labels(round_)
     summary = SessionSummary()
     for position, call_id in enumerate(call_ids, start=1):
-        todo = [c for c in CRITERIA if (call_id, c.name) not in done]
+        todo = [c for c in criteria if (call_id, c.name) not in done]
         if not todo:
             summary.calls_done += 1
             continue
         show(f"\n=== Call {position} of {len(call_ids)} ===\n")
-        show(render_transcript(repo.load_call(call_id)))
+        show(view(repo.load_call(call_id)))
         for criterion in todo:
             answer = _ask(criterion, read, show)
             if answer is None:

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from typer.testing import CliRunner
 
+from kartavya.labelling.persona import persona_sample
 from kartavya.labelling.session import (
     label_calls,
     labelling_order,
@@ -17,6 +18,7 @@ from kartavya.llm.fake import ScriptedFakeProvider
 from kartavya.llm.types import Params
 from kartavya.runner.run import execute_run
 from kartavya.sim.borrower import ScriptedBorrower
+from kartavya.sim.personas import PERSONAS
 from kartavya_demo.cli import app
 from tests.seam_run_call.conftest import say
 
@@ -135,3 +137,29 @@ def test_round_two_waits_for_a_finished_round_one_and_seven_days(repo, call_id):
 
     assert "7 days" in round_two_refusal([call_id], repo, last + timedelta(days=6))
     assert round_two_refusal([call_id], repo, last + timedelta(days=7)) is None
+
+
+def test_the_persona_spot_check_takes_two_calls_per_persona_in_card_order():
+    calls = [
+        (uuid.UUID(int=i), persona)
+        for i, persona in enumerate(["angry"] * 3 + ["cooperative"] * 3 + ["hardship"], start=1)
+    ]
+    sample = persona_sample(calls)
+    personas = dict(calls)
+
+    assert [personas[c] for c in sample] == ["cooperative"] * 2 + ["angry"] * 2 + ["hardship"]
+    assert sample == persona_sample(list(reversed(calls)))
+
+
+def test_the_persona_check_shows_the_card_and_only_borrower_lines(
+    repo, call_id, test_databases, monkeypatch
+):
+    monkeypatch.setenv("EVAL_DATABASE_URL", test_databases.eval_app)
+    run_id = repo.load_call(call_id).run_id
+    monkeypatch.setattr("builtins.input", scripted(["f"]))
+
+    result = CliRunner().invoke(app, ["label", "--persona", "--run", str(run_id)])
+
+    assert result.exit_code == 0, result.output
+    assert PERSONAS["cooperative"].card in result.output and "Goodbye." not in result.output
+    assert repo.labels(1) == {(call_id, "persona_fidelity"): "fail"}
